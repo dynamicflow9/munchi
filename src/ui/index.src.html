@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>뭉치와 나래</title>
-<meta name="claude:search" content="둘이서 각자 폰으로 접속해 함께 깨는 2인 협동 횡스크롤 퍼즐 점프 게임. 무거운 뭉치와 가벼운 나래 중 하나를 골라, 스위치를 쳐서 다리를 뒤집고, 내 화면에만 보이는 길과 비밀 조합을 말로 알려 주며 다섯 스테이지를 지나간다. 종이를 오려 겹친 듯한 해 질 녘 풍경에 겨자색과 산호색 두 주인공이 나온다. 협동 플랫포머, 2인용 퍼즐 액션, co-op platformer.">
+<meta name="claude:search" content="둘이서 각자 폰으로 접속해 함께 깨는 2인 협동 횡스크롤 퍼즐 점프 게임. 무거운 뭉치와 가벼운 나래 중 하나를 골라, 스위치를 치고 내 화면에만 보이는 길·단서·노래를 말로 알려 주며 스테이지를 지나간다. 6스테이지부터는 꾸벅이·메아리·부엉 선생·묵직이 같은 문지기가 길을 막고, 싸우는 대신 수수께끼를 풀어 달랜다. 종이를 오려 겹친 듯한 해 질 녘 풍경에 겨자색과 산호색 두 주인공이 나온다. 협동 플랫포머, 2인용 퍼즐 액션, co-op platformer.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Gowun+Dodum&display=swap" rel="stylesheet">
@@ -47,6 +47,12 @@ button:focus-visible{outline:3px solid var(--glow);outline-offset:3px}
 #banner{position:absolute;left:0;right:0;top:24%;text-align:center;pointer-events:none;opacity:0;transform:translateY(8px);transition:opacity .35s,transform .35s}
 #banner.show{opacity:1;transform:none}
 #banner small{display:block;font-size:14px;letter-spacing:.18em;color:var(--glow)}
+#hint{position:absolute;top:52px;left:50%;transform:translateX(-50%);width:min(calc(100% - 24px),400px);background:var(--paper);color:var(--ink);border-radius:14px;padding:10px 14px 10px;box-shadow:0 6px 0 rgba(0,0,0,.25);z-index:4;display:grid;gap:6px}
+#hint b{font-family:var(--display);font-weight:400;font-size:14px;color:#9a6a12}
+#hint p{margin:0;font-size:15px;line-height:1.45;text-wrap:pretty}
+#hint div{display:flex;gap:8px;justify-content:flex-end}
+#hint button{padding:6px 12px;border-radius:999px;font-size:13px;background:rgba(15,27,37,.1)}
+#hint button#hintMore{background:var(--ink);color:var(--paper)}
 #banner strong{display:block;font-family:var(--display);font-weight:400;font-size:clamp(28px,8vw,44px);line-height:1.15;text-shadow:0 4px 0 rgba(15,27,37,.55);text-wrap:balance;padding:0 16px}
 </style>
 <div id="stage">
@@ -59,6 +65,10 @@ button:focus-visible{outline:3px solid var(--glow);outline-offset:3px}
     </div>
   </div>
   <div id="menu" hidden>
+    <button id="mHint">힌트 보기</button>
+    <button id="mRetry">이 스테이지 다시 하기</button>
+    <button id="mStages">스테이지 고르기</button>
+    <hr>
     <button id="mSpawn">시작 자리로 돌아가기</button>
     <button id="mRole">캐릭터 다시 고르기</button>
     <button id="mReset">1스테이지부터 다시</button>
@@ -67,6 +77,7 @@ button:focus-visible{outline:3px solid var(--glow);outline-offset:3px}
     <button id="mSfx" aria-pressed="true">효과음 켜짐</button>
   </div>
   <div id="banner" aria-live="polite"><small id="banSmall"></small><strong id="banBig"></strong></div>
+  <div id="hint" hidden role="status"><b id="hintNo"></b><p id="hintText"></p><div><button id="hintMore">다음 힌트</button><button id="hintClose">닫기</button></div></div>
 </div>
 
 <style>
@@ -121,6 +132,12 @@ button:focus-visible{outline:3px solid var(--glow);outline-offset:3px}
 #lobby .how{font-size:13px;color:#c9d6d8;border-top:1px solid rgba(244,236,217,.22);padding-top:12px}
 #ending h2{font-family:var(--display);font-weight:400;font-size:clamp(34px,10vw,48px);line-height:1.1;margin:0;color:var(--glow);text-wrap:balance}
 #ending p{margin:0}
+#stages h2{font-family:var(--display);font-weight:400;font-size:28px;line-height:1.1;margin:0;color:var(--glow)}
+#stages p{margin:0;font-size:14px}
+#stGrid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+#stGrid button{aspect-ratio:1;border-radius:14px;background:var(--paper);color:var(--ink);font-family:var(--display);font-size:20px;box-shadow:0 4px 0 rgba(15,27,37,.45)}
+#stGrid button[disabled]{opacity:.32;box-shadow:none;cursor:default}
+#stGrid button[aria-current="true"]{background:var(--glow)}
 .go{justify-self:start;padding:12px 20px;border-radius:999px;background:var(--paper);color:var(--ink);font-family:var(--display);font-size:18px;box-shadow:0 5px 0 rgba(15,27,37,.45)}
 </style>
 <section id="lobby" class="cover" aria-labelledby="ttl">
@@ -143,7 +160,15 @@ button:focus-visible{outline:3px solid var(--glow);outline-offset:3px}
     </div>
     <div id="lobbyStatus"><i class="dot" id="lobbyDot"></i><span id="lobbyText">같이 할 사람이 이 페이지를 열면 자동으로 연결돼요. 혼자서도 두 캐릭터를 번갈아 조작해 연습할 수 있어요.</span></div>
     <div id="invite" hidden><span>방 코드 <b id="roomCode"></b></span><button id="copyLink">초대 링크 보내기</button></div>
-    <p class="how">조작: 왼쪽 아래 ◀ ▶ 로 이동, 오른쪽 아래 버튼으로 점프. 스위치 블록은 밑에서 뛰어 머리로 쳐요. 둘 다 출구에 서면 다음 스테이지로 넘어가요. 키보드는 방향키와 스페이스.</p>
+    <p class="how">조작: 왼쪽 아래 ◀ ▶ 로 이동, 오른쪽 아래 버튼으로 점프. 스위치 블록은 밑에서 뛰어 머리로 쳐요. 둘 다 출구에 서면 다음 스테이지로 넘어가요. 막히면 오른쪽 위 ⋯ 메뉴의 힌트를 보세요. 키보드는 방향키와 스페이스.</p>
+  </div>
+</section>
+<section id="stages" class="cover" hidden aria-labelledby="stTtl">
+  <div class="card-wrap">
+    <h2 id="stTtl">스테이지 고르기</h2>
+    <p>한 번 가 본 스테이지까지 고를 수 있어요. 둘이 접속해 있으면 짝꿍도 함께 옮겨 가요.</p>
+    <div id="stGrid"></div>
+    <button class="go" id="stClose">돌아가기</button>
   </div>
 </section>
 <section id="ending" class="cover" hidden>
@@ -156,6 +181,8 @@ button:focus-visible{outline:3px solid var(--glow);outline-offset:3px}
 
 </div>
 
+<script id="stages">/*__STAGES__*/</script>
+
 <script id="core">/*__CORE__*/</script>
 
 <script id="config">/*__CONFIG__*/</script>
@@ -163,6 +190,8 @@ button:focus-visible{outline:3px solid var(--glow);outline-offset:3px}
 <script id="relay">/*__RELAY__*/</script>
 
 <script id="sound">/*__SOUND__*/</script>
+
+<script id="guard">/*__GUARD__*/</script>
 
 <script>/*__UI__*/</script>
 </body>

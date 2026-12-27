@@ -5,8 +5,8 @@
   "description": "뭉치와 나래 — 폰 두 대로 하는 2인 협동 퍼즐 점프 게임",
   "scripts": {
     "build": "python3 build.py",
-    "test": "node --test tests/core.test.js tests/sound.test.js",
-    "test:built": "CORE_FROM_HTML=index.html SOUND_FROM_HTML=index.html node --test tests/core.test.js tests/sound.test.js",
+    "test": "node --test tests/core.test.js tests/world2.test.js tests/sound.test.js",
+    "test:built": "CORE_FROM_HTML=index.html SOUND_FROM_HTML=index.html node --test tests/core.test.js tests/world2.test.js tests/sound.test.js",
     "broker": "node tests/dev-broker.js 1884",
     "test:relay": "node tests/relay.test.js ws://127.0.0.1:1884"
   },

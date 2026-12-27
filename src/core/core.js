@@ -1,11 +1,13 @@
 /**
  * Core — 뭉치와 나래의 게임 규칙 (DOM·네트워크와 무관한 순수 로직).
  *
- * 목적: 두 캐릭터의 물리, 장치(발판·문·다리·승강기·스위치 블록), 스테이지 클리어 판정.
+ * 목적: 두 캐릭터의 물리, 장치(발판·문·다리·승강기·블록·문지기 퍼즐), 스테이지 클리어 판정.
  * 한 프레임 흐름: 입력 → step() → 상태(state) 변경 → 화면은 state만 읽어 그림.
+ * 스테이지 지도는 stages.js(STAGES)에 있고, 여기서는 읽어서 계산하기 쉬운 모양으로 바꾼다.
  *
- * 두 기기 원칙: 각 기기는 자기 캐릭터와 자기 스위치만 계산해 알려 준다.
+ * 두 기기 원칙: 각 기기는 자기 캐릭터와 자기 블록만 계산해 알려 준다.
  *   문·다리·승강기는 발판과 스위치 상태에서 정해지므로 두 기기가 각자 계산해도 같아진다.
+ *   한 번 풀리면 되돌아가지 않는 값(문지기가 비켜 줌, 저울 진행, 수수께끼 틀린 횟수)은 '큰 쪽'을 따른다.
  *
  * 예제:
  *   const st = Core.newState(0);                       // 1스테이지
@@ -14,6 +16,8 @@
  */
 const Core = (() => {
   'use strict';
+
+  const DEFS = typeof STAGES !== 'undefined' ? STAGES : require('./stages.js');
 
   const T = 32;            // 타일 한 칸(px)
   const DT = 1 / 60;       // 고정 시간 간격(초) — 기기 성능과 무관하게 같은 물리
@@ -24,185 +28,26 @@ const Core = (() => {
   const JUMP_CUT = 0.45;   // 점프 버튼을 일찍 떼면 낮게 뜀
   const HEAD_BOOST = 1.15; // 뭉치 머리 위에서 뛰면 더 높이
   const LIFT_SPEED = 64;   // 승강기 속도(px/s)
+  const HOLD = 75;         // 저울: 딱 맞는 무게가 이만큼(1.25초) 이어져야 인정
+  const MONO_MAX = 99;     // 되돌아가지 않는 값의 상한(엉뚱한 값 방지)
 
   /** 캐릭터 제원. h = 뭉치(무거움), l = 나래(가벼움). */
   const CHAR = {
     h: { w: 26, h: 24, speed: 140, jump: 520, glide: 0 },
     l: { w: 18, h: 28, speed: 165, jump: 620, glide: 85 },
   };
+  /** 무게: 발판의 need, 저울에 쓰인다. */
+  const WEIGHT = { h: 2, l: 1 };
   const ROLES = ['h', 'l'];
   const other = (r) => (r === 'h' ? 'l' : 'h');
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
   /**
-   * 지도 한 줄 만들기. 지정하지 않은 칸은 빈칸('.').
-   * @param {number} w 줄 길이
-   * @param {...Array} parts [시작 열, 문자열, 반복 횟수(선택)]
-   * @returns {string}
-   * 예: R(8, [2, 'H'], [4, '#', 3]) → '..H.###.'
-   */
-  function R(w, ...parts) {
-    const a = new Array(w).fill('.');
-    for (const [col, str, n] of parts) {
-      const t = n ? str.repeat(n) : str;
-      for (let i = 0; i < t.length; i++) a[col + i] = t[i];
-    }
-    return a.join('');
-  }
-  /** 같은 줄을 n번 반복. */
-  const rows = (n, line) => new Array(n).fill(line);
-
-  /**
-   * 스테이지 정의.
-   * 지도 문자:
-   *   # 땅   . 빈칸   H/L 시작점   E 출구
-   *   소문자 = 발판, 대문자 = 문(gate)·다리(bridge) 칸
-   *   1~9 = 스위치 블록(아래에서 머리로 치면 켜짐/꺼짐, 주인만 가능)
-   *   % = 뭉치 화면에만 보이는 땅   & = 나래 화면에만 보이는 땅   (둘 다 실제로는 단단함)
-   *   ? = 뭉치 화면에만 그려지는 가짜 땅   ! = 나래 화면에만 그려지는 가짜 땅   (실제로는 비어 있음)
-   * plates: 누가 밟을 수 있나('any' | 'h' | 'l'),  switches: 스위치 주인('h' | 'l')
-   * links / lifts 의 연결 규칙(문은 열림, 다리는 놓임, 승강기는 올라감을 '켜짐'이라 한다):
-   *   code가 있으면 → 적힌 스위치들이 이번 판의 조합과 모두 같을 때만 켜짐
-   *   xor가 있으면 → 적힌 것 중 켜진 개수가 홀수면 base의 반대, 짝수면 base (칠 때마다 뒤집히는 장치)
-   *   둘 다 없으면 → off 중 하나라도 켜져 있으면 꺼짐 → on 중 하나라도 켜져 있으면 켜짐 → 아니면 base
-   * lifts: tx 열, w 폭, rest/top = 윗면이 닿는 타일 행의 위쪽 모서리(꺼짐/켜짐 위치).
-   * 주의: 문을 여는 발판은 그 문에서 2칸 이상 떼어 놓는다(붙어 있으면 혼자 밟고 지나갈 수 있음).
-   */
-  const DEFS = [
-    {
-      name: '먼저 가, 잡아 줄게',
-      map: [
-        '..................#............#........',
-        '..................#............#........',
-        '..................#............#........',
-        '..................#............#........',
-        '..................#............#........',
-        '..................#............#........',
-        '..................#............#........',
-        '..................#............#........',
-        '..................A............C........',
-        '..H.L...##....a...A...b...cc...C..d.EE..',
-        '########################################',
-        '########################################',
-      ],
-      plates: { a: 'any', b: 'any', c: 'h', d: 'any' },
-      links: { A: { kind: 'gate', on: 'ab' }, C: { kind: 'gate', on: 'cd' } },
-      signs: [
-        { tx: 13, ty: 6, text: '발판을 밟고 있는 동안만 문이 열려요' },
-        { tx: 26, ty: 6, text: '넓은 발판은 뭉치만 누를 수 있어요' },
-      ],
-    },
-    {
-      // 딸깍 다리: 스위치는 친 채로 남는다. 1번은 첫 다리를 놓지만 (처음엔 놓여 있던) 셋째 다리를 접고, 3번이 그것을 되돌린다.
-      name: '딸깍, 다리가 뒤집혀',
-      map: [
-        ...rows(8, R(50)),
-        R(50, [20, '2']),
-        R(50, [6, '1'], [34, '3']),
-        R(50),
-        R(50, [2, 'H'], [4, 'L'], [47, 'EE']),
-        R(50, [0, '#', 10], [10, 'A', 7], [17, '#', 7], [24, 'B', 7], [31, '#', 7], [38, 'C', 7], [45, '#', 5]),
-        R(50, [0, '#', 10], [17, '#', 7], [31, '#', 7], [45, '#', 5]),
-      ],
-      switches: { 1: 'h', 2: 'l', 3: 'h' },
-      links: {
-        A: { kind: 'bridge', xor: '1' },
-        B: { kind: 'bridge', xor: '2' },
-        C: { kind: 'bridge', base: true, xor: '13' },
-      },
-      signs: [
-        { tx: 5, ty: 5, text: '블록을 밑에서 머리로 치면 켜진 채로 남아요' },
-        { tx: 20, ty: 4, text: '블록 밑의 점은 뒤집히는 다리예요. 채워지면 놓인 상태' },
-      ],
-    },
-    {
-      // 서로 다른 화면: 허공의 디딤돌은 뭉치 화면에만 보이고(나래가 건넘), 널빤지 다리의 가짜 칸은 뭉치 화면에만 진짜처럼 보인다.
-      name: '내 눈에만 보여',
-      map: [
-        ...rows(7, R(56)),
-        R(56, [13, '%%']),
-        R(56, [29, '1']),
-        R(56, [18, '%%']),
-        R(56, [10, '%%']),
-        R(56, [2, 'H'], [4, 'L'], [52, 'EE']),
-        R(56, [0, '#', 8], [8, 'K', 18], [26, '#', 8], [34, '##?##??#?##??#'], [48, '#', 8]),
-        R(56, [0, '#', 8], [26, '#', 8], [48, '#', 8]),
-      ],
-      switches: { 1: 'l' },
-      links: { K: { kind: 'bridge', xor: '1' } },
-      signs: [
-        { tx: 4, ty: 7, for: 'h', text: '허공의 디딤돌이 보이나요? 나래에게 알려 주세요' },
-        { tx: 4, ty: 7, for: 'l', text: '디딤돌이 안 보여요. 뭉치가 보고 알려 줄 거예요' },
-        { tx: 30, ty: 5, for: 'l', text: '진짜 널빤지만 보여요. 뭉치에게 알려 주세요' },
-        { tx: 30, ty: 5, for: 'h', text: '널빤지 몇 개는 가짜예요. 나래에게 물어보세요' },
-      ],
-    },
-    {
-      // 비밀 조합: 스위치는 주인만 켤 수 있고, 조합은 짝꿍 화면에만 적혀 있다. 셋째 자물쇠의 9번은 뭉치 머리를 밟아야 닿는다.
-      name: '비밀 조합',
-      map: [
-        ...rows(6, R(54, [16, '#'], [30, '#'], [48, '#'])),
-        R(54, [16, '#'], [30, '#'], [43, '9'], [48, '#']),
-        R(54, [16, '#'], [30, '#'], [48, '#']),
-        R(54, [16, '#'], [22, '4'], [24, '5'], [26, '6'], [30, '#'], [48, '#']),
-        R(54, [8, '1'], [10, '2'], [12, '3'], [16, '#'], [30, '#'], [35, '7'], [38, '8'], [48, '#']),
-        R(54, [16, 'A'], [30, 'B'], [48, 'C']),
-        R(54, [2, 'H'], [4, 'L'], [16, 'A'], [30, 'B'], [48, 'C'], [51, 'EE']),
-        ...rows(2, R(54, [0, '#', 54])),
-      ],
-      switches: { 1: 'h', 2: 'h', 3: 'h', 4: 'l', 5: 'l', 6: 'l', 7: 'h', 8: 'h', 9: 'l' },
-      links: {
-        A: { kind: 'gate', code: '123' },
-        B: { kind: 'gate', code: '456' },
-        C: { kind: 'gate', code: '789' },
-      },
-      signs: [
-        { tx: 10, ty: 5, for: 'l', code: 'A', show: '123', text: '뭉치 블록을 이렇게' },
-        { tx: 10, ty: 5, for: 'h', text: '조합은 나래 화면에 있어요' },
-        { tx: 24, ty: 4.5, for: 'h', code: 'B', show: '456', text: '나래 블록을 이렇게' },
-        { tx: 24, ty: 4.5, for: 'l', text: '조합은 뭉치 화면에 있어요' },
-        { tx: 36, ty: 4, for: 'l', code: 'C', show: '78', text: '뭉치 블록을 이렇게' },
-        { tx: 36, ty: 4, for: 'h', code: 'C', show: '9', text: '높은 나래 블록을 이렇게' },
-      ],
-    },
-    {
-      // 엇갈린 다리: 지붕 밑이라 나래도 다리가 있어야 건넌다. 다리 P·Q·R은 스위치 둘씩에 걸려 있어 흩어졌다 모여야 풀린다.
-      // (가능한 연결을 모두 따져 '최소 5번은 쳐야 하고 막다른 길이 없는' 것을 골랐다 — tests의 analyze 참고)
-      // 마지막 디딤돌 계단은 나래 화면에만 보인다.
-      name: '엇갈린 다리',
-      map: [
-        ...rows(5, R(66, [12, '#', 7], [24, '#', 7], [38, '#', 7])),
-        R(66, [12, '#', 7], [24, '#', 7], [38, '#', 7], [62, 'EE']),
-        ...rows(2, R(66, [12, '#', 7], [24, '#', 7], [38, '#', 7], [57, '#', 9])),
-        R(66, [12, '#', 7], [24, '#', 7], [38, '#', 7], [54, '&&'], [57, '#', 9]),
-        R(66, [12, '#', 7], [24, '#', 7], [38, '#', 7], [57, '#', 9]),
-        R(66, [8, '2'], [12, '#', 7], [24, '#', 7], [35, '4'], [38, '#', 7], [51, '&&'], [57, '#', 9]),
-        R(66, [4, '1'], [12, '#', 7], [24, '#', 7], [33, '3'], [38, '#', 7], [57, '#', 9]),
-        R(66, [48, '&&'], [57, '#', 9]),
-        R(66, [2, 'H'], [5, 'L'], [57, '#', 9]),
-        R(66, [0, '#', 12], [12, 'P', 7], [19, '#', 5], [24, 'Q', 7], [31, '#', 7], [38, 'R', 7], [45, '#', 21]),
-        R(66, [0, '#', 12], [19, '#', 5], [31, '#', 7], [45, '#', 21]),
-      ],
-      switches: { 1: 'h', 2: 'l', 3: 'h', 4: 'l' },
-      links: {
-        P: { kind: 'bridge', xor: '13' },
-        Q: { kind: 'bridge', base: true, xor: '14' },
-        R: { kind: 'bridge', xor: '23' },
-      },
-      signs: [
-        { tx: 6, ty: 6.5, text: '다리마다 스위치 둘에 걸려 있어요' },
-        { tx: 21, ty: 9, text: '블록 밑 점으로 먼 다리도 알 수 있어요' },
-        { tx: 48, ty: 5, for: 'l', text: '디딤돌이 보이나요? 뭉치에게 알려 주세요' },
-        { tx: 48, ty: 5, for: 'h', text: '보이지 않는 디딤돌이 있어요' },
-      ],
-    },
-  ];
-
-  /**
-   * 지도 문자열을 계산하기 쉬운 스테이지 데이터로 바꾼다.
-   * @param {object} def DEFS의 원소
+   * 지도 문자열을 계산하기 쉬운 스테이지 데이터로 바꾼다. (지도 문자와 연결 규칙 설명은 stages.js 머리말)
+   * @param {object} def STAGES의 원소
    * @param {number} index 스테이지 번호(0부터) — 오류 메시지용
-   * @returns {object} { w, h, solid, dyn, sees, fake, swAt, plates, switches, links, lifts, spawn, exit, signs, name }
+   * @returns {object} { w, h, solid, dyn, sees, fake, swAt, plates, switches, links, lifts, bosses, spawn, exit, signs, hints, name }
    * @throws 줄 길이가 다르거나 연결이 빠진 경우
    */
   function parseLevel(def, index) {
@@ -216,6 +61,7 @@ const Core = (() => {
     const sees = new Uint8Array(w * h);      // 0 모두에게 보임, 1 뭉치 화면에만, 2 나래 화면에만
     const fake = new Uint8Array(w * h);      // 1 뭉치 화면에만 그려지는 가짜, 2 나래 화면에만
     const swAt = new Int16Array(w * h).fill(-1);
+    const swDef = def.switches || {};
     const spawn = {}, plateCells = {}, linkCells = {}, swCells = {};
     let ex0 = Infinity, ex1 = -Infinity, ey = -1;
     for (let y = 0; y < h; y++) {
@@ -228,7 +74,7 @@ const Core = (() => {
         else if (ch === 'H') spawn.h = { tx: x, ty: y };
         else if (ch === 'L') spawn.l = { tx: x, ty: y };
         else if (ch === 'E') { ex0 = Math.min(ex0, x); ex1 = Math.max(ex1, x); ey = y; }
-        else if (ch >= '1' && ch <= '9') {
+        else if (has(swDef, ch) || (ch >= '1' && ch <= '9')) {
           if (swCells[ch]) throw new Error(`${where}: 스위치 '${ch}'가 두 번 나옴`);
           solid[i] = 1; swCells[ch] = { x, y };
         }
@@ -241,49 +87,103 @@ const Core = (() => {
 
     const plateIds = Object.keys(plateCells).sort();
     const plates = plateIds.map((id) => {
-      const who = (def.plates || {})[id];
-      if (!who) throw new Error(`${where}: 발판 '${id}'의 주인 설정 없음`);
+      const d = (def.plates || {})[id];
+      if (!d) throw new Error(`${where}: 발판 '${id}'의 주인 설정 없음`);
+      const o = typeof d === 'string' ? { who: d } : d;
       const cells = plateCells[id];
       const x0 = Math.min(...cells.map((c) => c.x)), x1 = Math.max(...cells.map((c) => c.x));
       const y = cells[0].y;
       if (cells.some((c) => c.y !== y) || x1 - x0 + 1 !== cells.length) {
         throw new Error(`${where}: 발판 '${id}'는 한 줄로 붙어 있어야 함`);
       }
-      return { id, who, x: x0 * T + 4, y: (y + 1) * T - 6, w: (x1 - x0 + 1) * T - 8, h: 6 };
+      return {
+        id, who: o.who || 'any', need: o.need || 1, scale: false,
+        x: x0 * T + 4, y: (y + 1) * T - 6, w: (x1 - x0 + 1) * T - 8, h: 6,
+      };
     });
     const swIds = Object.keys(swCells).sort();
     const switches = swIds.map((id, i) => {
-      const owner = (def.switches || {})[id];
-      if (owner !== 'h' && owner !== 'l') throw new Error(`${where}: 스위치 '${id}'의 주인 설정 없음`);
+      const d = swDef[id], o = typeof d === 'string' ? { owner: d } : (d || {});
+      const kind = o.kind || 'toggle';
+      if (o.owner !== 'h' && o.owner !== 'l' && !(o.owner === 'any' && kind === 'bell')) {
+        throw new Error(`${where}: 스위치 '${id}'의 주인 설정 없음`);
+      }
       const c = swCells[id];
       swAt[c.y * w + c.x] = i;
-      return { id, owner, tx: c.x, ty: c.y };
+      // kind: toggle(켜고 끔) | note(음 블록) | bell(답을 내는 종).  link/k = 딸린 연결과 그 안에서 몇 번째인지
+      return { id, owner: o.owner, kind, link: -1, k: -1, tx: c.x, ty: c.y };
     });
 
     // 신호 번호: 발판 0..P-1, 그 뒤로 스위치
     const P = plates.length, used = new Set();
-    const sigIndex = (ids, what) => [...(ids || '')].map((id) => {
-      const i = id >= '1' && id <= '9' ? (swIds.indexOf(id) < 0 ? -1 : P + swIds.indexOf(id)) : plateIds.indexOf(id);
+    const sigOf = (id, what) => {
+      const s = swIds.indexOf(id), i = s >= 0 ? P + s : plateIds.indexOf(id);
       if (i < 0) throw new Error(`${where}: ${what}가 없는 발판·스위치 '${id}'를 가리킴`);
       used.add(i);
       return i;
-    });
-    /** 연결 규칙 한 벌: on(켜는 것), off(끄는 것), base(기본값), xor(뒤집는 것), code(조합 자물쇠에 쓰는 스위치들) */
+    };
+    const sigIndex = (ids, what) => [...(ids || '')].map((id) => sigOf(id, what));
+    const linkDefs = def.links || {};
+    const linkIds = [...new Set([...Object.keys(linkCells), ...Object.keys(linkDefs)])].sort();
+    const linkOf = (id, what) => {
+      const k = linkIds.indexOf(id);
+      if (k < 0) throw new Error(`${where}: ${what}가 없는 연결 '${id}'를 가리킴`);
+      return k;
+    };
+    /**
+     * 연결 규칙 한 벌. on(켜는 것), off(끄는 것), base(기본값), xor(뒤집는 것), code(조합 자물쇠), seq(노래 순서),
+     * dep(다른 연결에 달림), scale(저울), latch(한 번 켜지면 유지), clues/bell(추리 자물쇠)
+     */
     const rule = (d, what) => {
       const r = {
         on: sigIndex(d.on, what), off: sigIndex(d.off, what), base: !!d.base,
         xor: d.xor ? sigIndex(d.xor, what) : null, code: d.code ? sigIndex(d.code, what) : null,
+        seq: d.seq ? sigIndex(d.seq, what) : null, len: d.len | 0, owner: null,
+        dep: null, scale: null, latch: !!d.latch, clues: !!d.clues, bell: -1,
       };
-      if (!r.on.length && !r.off.length && !r.code && !r.xor) throw new Error(`${where}: ${what}에 연결된 발판이 없음`);
+      if (d.allOn || d.allOff) r.dep = { ids: [...(d.allOn || d.allOff)].map((id) => linkOf(id, what)), want: !!d.allOn };
+      if (d.scale) {
+        const p = plateIds.indexOf(d.scale);
+        if (p < 0) throw new Error(`${where}: ${what}의 저울 발판 '${d.scale}'가 없음`);
+        used.add(p); plates[p].scale = true;
+        r.scale = { plate: p, n: d.wants || 3, pool: d.pool || [1, 2, 3] };
+      }
+      if (d.bell) r.bell = sigOf(d.bell, what) - P;
+      if (!r.on.length && !r.off.length && !r.code && !r.xor && !r.seq && !r.dep && !r.scale) {
+        throw new Error(`${where}: ${what}에 연결된 발판이 없음`);
+      }
       return r;
     };
 
-    const linkIds = Object.keys(linkCells).sort();
     const links = linkIds.map((id, li) => {
-      const d = (def.links || {})[id];
+      const d = linkDefs[id];
       if (!d) throw new Error(`${where}: 칸 '${id}'의 연결 설정 없음`);
-      for (const c of linkCells[id]) dyn[c.y * w + c.x] = li;
-      return { id, kind: d.kind, ...rule(d, `'${id}'`), tiles: linkCells[id] };
+      const cells = linkCells[id] || [];
+      if (!cells.length && d.kind !== 'lamp') throw new Error(`${where}: 연결 '${id}'가 지도에 없음`);
+      for (const c of cells) dyn[c.y * w + c.x] = li;
+      return { id, kind: d.kind, ...rule(d, `'${id}'`), tiles: cells };
+    });
+    // 블록에 딸린 연결 표시: 음 블록(노래), 종(추리 자물쇠), 번호가 적히는 블록(추리 자물쇠)
+    links.forEach((lk, li) => {
+      if (lk.seq) {
+        lk.seq.forEach((sg, k) => {
+          const sw = switches[sg - P];
+          if (!sw || sw.kind !== 'toggle') throw new Error(`${where}: '${lk.id}'의 노래에 쓸 수 없는 블록`);
+          sw.kind = 'note'; sw.link = li; sw.k = k;
+          if (lk.owner && lk.owner !== sw.owner) throw new Error(`${where}: '${lk.id}'의 음 블록은 주인이 같아야 함`);
+          lk.owner = sw.owner;
+        });
+        if (lk.len < 2) throw new Error(`${where}: '${lk.id}'의 노래 길이(len)가 없음`);
+      }
+      if (lk.bell >= 0) {
+        const sw = switches[lk.bell];
+        if (!sw || sw.kind !== 'bell') throw new Error(`${where}: '${lk.id}'의 종이 종 블록이 아님`);
+        sw.link = li;
+      }
+      if (lk.code && lk.clues) {
+        if (lk.bell < 0) throw new Error(`${where}: 추리 자물쇠 '${lk.id}'에 종(bell)이 없음`);
+        lk.code.forEach((sg, k) => { const sw = switches[sg - P]; sw.link = li; sw.k = k; });
+      }
     });
     const lifts = (def.lifts || []).map((l, i) => ({
       x: l.tx * T, w: l.w * T, y0: l.rest * T, y1: l.top * T, ...rule(l, `승강기 ${i}`),
@@ -292,12 +192,26 @@ const Core = (() => {
       if (!used.has(i)) throw new Error(`${where}: '${i < P ? plateIds[i] : swIds[i - P]}'가 아무것에도 연결되지 않음`);
     }
 
+    // 문지기: 막고 있는 문의 칸에서 자리를 잡는다
+    const bosses = (def.boss || []).map((b) => {
+      const gate = linkOf(b.gate, '문지기'), cells = links[gate].tiles;
+      if (!cells.length) throw new Error(`${where}: 문지기의 문 '${b.gate}'가 지도에 없음`);
+      const tunes = b.tunes ? [...b.tunes].map((id) => linkOf(id, '문지기')) : (links[gate].seq ? [gate] : []);
+      return {
+        kind: b.kind, mini: !!b.mini, gate, tunes,
+        eyes: [...(b.eyes || '')].map((id) => linkOf(id, '문지기')),
+        x: cells[0].x * T + T / 2, y: (Math.max(...cells.map((c) => c.y)) + 1) * T,
+      };
+    });
+
     const px = (role) => ({
       x: spawn[role].tx * T + (T - CHAR[role].w) / 2,
       y: (spawn[role].ty + 1) * T - CHAR[role].h,
     });
     return {
-      name: def.name, w, h, solid, dyn, sees, fake, swAt, plates, switches, links, lifts,
+      name: def.name, w, h, solid, dyn, sees, fake, swAt, plates, switches, links, lifts, bosses,
+      pips: def.pips || 'all', hints: def.hints || [],
+      mono: links.some((l) => l.latch || l.scale || l.clues),
       spawn: { h: px('h'), l: px('l') },
       exit: { x: ex0 * T, y: (ey - 1) * T, w: (ex1 - ex0 + 1) * T, h: 2 * T },
       signs: (def.signs || []).map((s) => {
@@ -317,8 +231,27 @@ const Core = (() => {
 
   const LEVELS = DEFS.map(parseLevel);
 
+  // ───────────── 판마다 달라지는 문제 만들기(두 기기가 같은 seed를 쓰면 같은 문제가 나온다) ─────────────
+
+  function mix(seed, a, b, c) {
+    let x = ((seed | 0) * 2654435761 + (a + 1) * 40503 + (b + 1) * 9973 + (c | 0) * 7919) >>> 0;
+    x ^= x >>> 15; x = Math.imul(x, 2246822519) >>> 0;
+    x ^= x >>> 13; x = Math.imul(x, 3266489917) >>> 0;
+    x ^= x >>> 16;
+    return x >>> 0;
+  }
+  /** 0 이상 1 미만의 수를 차례로 내는 함수. 같은 인자면 같은 수열. */
+  function rng(seed, a, b, c) {
+    let s = mix(seed, a, b, c) || 1;
+    return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
+  }
+  function shuffle(arr, rnd) {
+    for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; }
+    return arr;
+  }
+
   /**
-   * 이번 판의 자물쇠 조합. 두 기기가 같은 seed를 쓰면 같은 조합이 나온다. 전부 꺼짐인 조합은 만들지 않는다.
+   * 이번 판의 자물쇠 조합. 전부 꺼짐인 조합은 만들지 않는다.
    * @param {number} seed 판 순번
    * @param {number} lv 스테이지 번호
    * @param {number} i 자물쇠 번호
@@ -326,13 +259,122 @@ const Core = (() => {
    * @returns {boolean[]} 예: genCode(3, 3, 0, 3) → [true, false, true]
    */
   function genCode(seed, lv, i, n) {
-    let x = ((seed | 0) * 2654435761 + (lv + 1) * 40503 + (i + 1) * 9973) >>> 0;
-    x ^= x >>> 15; x = Math.imul(x, 2246822519) >>> 0;
-    x ^= x >>> 13; x = Math.imul(x, 3266489917) >>> 0;
-    x ^= x >>> 16;
-    const v = ((x >>> 0) % ((1 << n) - 1)) + 1;
+    const v = (mix(seed, lv, i, 0) % ((1 << n) - 1)) + 1;
     return Array.from({ length: n }, (_, k) => !!((v >> k) & 1));
   }
+
+  /**
+   * 이번 판의 노래: 음 블록 번호(0..n-1)를 len개. 같은 블록이 연달아 나오지 않고, 길이가 되면 모든 블록이 한 번은 나온다.
+   * 예: genTune(1, 7, 0, 3, 4) → [2, 0, 1, 0]
+   */
+  function genTune(seed, lv, i, n, len) {
+    for (let salt = 0; salt < 40; salt++) {
+      const rnd = rng(seed, lv, i, 300 + salt), out = [];
+      for (let k = 0; k < len; k++) {
+        let v = Math.floor(rnd() * n);
+        if (n > 1 && v === out[k - 1]) v = (v + 1 + Math.floor(rnd() * (n - 1))) % n;
+        out.push(v);
+      }
+      if (len < n || new Set(out).size === n) return out;
+    }
+    return Array.from({ length: len }, (_, k) => k % n);
+  }
+  /** 블록마다의 음높이 순위(0 = 가장 낮은 음). 블록이 놓인 순서와 음높이 순서는 다르다. */
+  function genPitch(seed, lv, i, n) {
+    return shuffle(Array.from({ length: n }, (_, k) => k), rng(seed, lv, i, 500));
+  }
+  /** 저울이 차례로 원하는 무게. 같은 값이 연달아 나오지 않는다. 예: genWants(1, 6, 0, 3, [1,2,3]) → [2, 3, 1] */
+  function genWants(seed, lv, i, count, pool) {
+    const rnd = rng(seed, lv, i, 700), out = [];
+    for (let k = 0; k < count; k++) {
+      let v = Math.floor(rnd() * pool.length);
+      if (pool.length > 1 && pool[v] === out[k - 1]) v = (v + 1 + Math.floor(rnd() * (pool.length - 1))) % pool.length;
+      out.push(pool[v]);
+    }
+    return out;
+  }
+
+  // ── 추리 자물쇠: 답(켜고 끌 조합)과, 합치면 답이 하나로 정해지는 단서들 ──
+  const popcount = (m) => { let c = 0; while (m) { c += m & 1; m >>>= 1; } return c; };
+  /** 단서 c가 조합 m(비트 k = k번째 블록이 켜짐)에서 참인가. */
+  function clueHolds(c, m, n) {
+    const bit = (a) => (m >> a) & 1;
+    switch (c.t) {
+      case 'on': return bit(c.a) === 1;
+      case 'off': return bit(c.a) === 0;
+      case 'same': return bit(c.a) === bit(c.b);
+      case 'diff': return bit(c.a) !== bit(c.b);
+      case 'count': return popcount(m) === c.k;
+      case 'first': return m !== 0 && (m & -m) === (1 << c.a);
+      case 'last': return m !== 0 && 31 - Math.clz32(m) === c.a;
+      case 'apart': for (let a = 0; a + 1 < n; a++) { if (bit(a) && bit(a + 1)) return false; } return true;
+      default: return false;
+    }
+  }
+  /** 단서들을 모두 만족하는 조합의 목록. */
+  function clueSolutions(n, clues) {
+    const out = [];
+    for (let m = 0; m < 1 << n; m++) if (clues.every((c) => clueHolds(c, m, n))) out.push(m);
+    return out;
+  }
+  const CIRCLED = '①②③④⑤⑥⑦⑧⑨';
+  /** 단서를 사람이 읽는 문장으로. 예: clueText({ t: 'diff', a: 0, b: 2 }) → '①번과 ③번은 다르다' */
+  function clueText(c) {
+    const A = CIRCLED[c.a] + '번', B = CIRCLED[c.b] + '번';
+    switch (c.t) {
+      case 'on': return `${A}은 켠다`;
+      case 'off': return `${A}은 끈다`;
+      case 'same': return `${A}과 ${B}은 같다`;
+      case 'diff': return `${A}과 ${B}은 다르다`;
+      case 'count': return `켜는 블록은 모두 ${c.k}개`;
+      case 'first': return `켜는 것 중 맨 앞은 ${A}`;
+      case 'last': return `켜는 것 중 맨 뒤는 ${A}`;
+      case 'apart': return '켜는 블록끼리는 이웃하지 않는다';
+      default: return '';
+    }
+  }
+  /**
+   * 추리 문제 하나: 답과 두 사람 몫의 단서.
+   * 보장: 두 사람 단서를 합치면 답이 하나뿐이고, 한 사람 단서만으로는 정해지지 않는다. 전부 켬·전부 끔인 답은 없다.
+   * @param {number} tries 지금까지 틀린 횟수 — 틀릴 때마다 새 문제가 나온다
+   * @returns {{code: boolean[], h: object[], l: object[]}}
+   */
+  function genRiddle(seed, lv, i, n, tries) {
+    const all = (1 << n) - 1;
+    for (let salt = 0; salt < 80; salt++) {
+      const rnd = rng(seed, lv, i, 1000 + (tries | 0) * 97 + salt);
+      const m = 1 + Math.floor(rnd() * (all - 1));                 // 1 .. 2^n-2
+      const bit = (a) => (m >> a) & 1, pool = [];
+      for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) pool.push({ t: bit(a) === bit(b) ? 'same' : 'diff', a, b });
+      pool.push({ t: 'count', k: popcount(m) });
+      pool.push({ t: 'first', a: 31 - Math.clz32(m & -m) });
+      pool.push({ t: 'last', a: 31 - Math.clz32(m) });
+      if (popcount(m) >= 2 && clueHolds({ t: 'apart' }, m, n)) pool.push({ t: 'apart' });
+      shuffle(pool, rnd);
+      const direct = Math.floor(rnd() * n);                        // 직접 알려 주는 단서는 많아야 하나, 맨 뒤 순서
+      pool.push({ t: bit(direct) ? 'on' : 'off', a: direct });
+      let chosen = [], left = clueSolutions(n, []);
+      for (const c of pool) {
+        const next = left.filter((x) => clueHolds(c, x, n));
+        if (next.length < left.length) { chosen.push(c); left = next; }
+        if (left.length === 1) break;
+      }
+      if (left.length !== 1) continue;
+      for (let k = chosen.length - 1; k >= 0; k--) {               // 없어도 되는 단서는 뺀다
+        const rest = chosen.filter((_, j) => j !== k);
+        if (clueSolutions(n, rest).length === 1) chosen = rest;
+      }
+      if (chosen.length < 2 || chosen.length > 6) continue;
+      shuffle(chosen, rnd);
+      const mine = { h: chosen.filter((_, k) => k % 2 === 0), l: chosen.filter((_, k) => k % 2 === 1) };
+      return { code: Array.from({ length: n }, (_, k) => !!bit(k)), h: mine.h, l: mine.l };
+    }
+    // 여기까지 오는 일은 없지만, 만약을 위해 직접 단서로만 된 문제
+    const code = genCode(seed + (tries | 0), lv, i, n), d = code.map((v, a) => ({ t: v ? 'on' : 'off', a }));
+    return { code, h: d.filter((_, k) => k % 2 === 0), l: d.filter((_, k) => k % 2 === 1) };
+  }
+
+  // ───────────── 상태 ─────────────
 
   function newChar(level, role) {
     const s = level.spawn[role];
@@ -345,26 +387,48 @@ const Core = (() => {
     };
   }
 
+  /** 추리 자물쇠의 문제를 (틀린 횟수에 맞춰) 다시 낸다. */
+  function setRiddle(st, level, li) {
+    const lk = level.links[li], r = genRiddle(st.seed, st.lv, li, lk.code.length, st.tries[li]);
+    st.codes[li] = r.code; st.clues[li] = { h: r.h, l: r.l }; st.riddleOf[li] = st.tries[li];
+  }
+
   /**
    * 스테이지의 새 상태를 만든다.
    * @param {number} lv 스테이지 번호(0부터). 범위를 벗어나면 가장 가까운 스테이지.
-   * @param {number} [seed=0] 판 순번 — 조합 자물쇠의 답을 정한다(두 기기가 같은 값을 써야 함)
+   * @param {number} [seed=0] 판 순번 — 조합·노래·수수께끼의 답을 정한다(두 기기가 같은 값을 써야 함)
    * @returns {object} state
    */
   function newState(lv, seed) {
     lv = Math.max(0, Math.min(LEVELS.length - 1, lv | 0));
+    seed |= 0;
     const level = LEVELS[lv];
-    return {
-      lv, seed: seed | 0, frame: 0, cleared: false,
+    const st = {
+      lv, seed, frame: 0, cleared: false,
       chars: { h: newChar(level, 'h'), l: newChar(level, 'l') },
       plates: level.plates.map(() => false),
+      weight: level.plates.map(() => 0),                            // 발판 위 무게(저울·무게 발판 표시용)
       sw: level.switches.map(() => false),
-      codes: level.links.map((l, i) => (l.code ? genCode(seed | 0, lv, i, l.code.length) : null)),
-      links: level.links.map((l) => (l.code ? false : l.base)),
-      linkV: level.links.map((l) => (!l.code && l.base ? 1 : 0)),   // 0~1, 화면 애니메이션용
+      codes: level.links.map((l, i) => (l.code && !l.clues ? genCode(seed, lv, i, l.code.length) : null)),
+      clues: level.links.map(() => null),                           // 추리 자물쇠의 단서 { h: [], l: [] }
+      riddleOf: level.links.map(() => -1),
+      tunes: level.links.map((l, i) => (l.seq ? genTune(seed, lv, i, l.seq.length, l.len) : null)),
+      pitch: level.links.map((l, i) => (l.seq ? genPitch(seed, lv, i, l.seq.length) : null)),
+      seq: level.links.map((l) => (l.seq ? 0 : null)),              // 노래를 어디까지 맞게 쳤나(음 블록 주인이 계산)
+      wants: level.links.map((l, i) => (l.scale ? genWants(seed, lv, i, l.scale.n, l.scale.pool) : null)),
+      hold: level.links.map(() => 0),                               // 저울: 맞는 무게가 이어진 프레임 수
+      mono: level.links.map(() => 0),                               // 되돌아가지 않는 진행(풀림 1, 저울 단계 수) — 큰 쪽을 따름
+      tries: level.links.map(() => 0),                              // 수수께끼를 틀린 횟수 — 큰 쪽을 따름
+      note: { h: { i: -1, n: 0 }, l: { i: -1, n: 0 } },             // 마지막으로 친 음 블록(짝꿍 기기에서 소리 내는 용도)
+      links: level.links.map((l) => (l.code || l.seq || l.dep || l.scale ? false : l.base)),
+      linkV: level.links.map((l) => (!l.code && !l.seq && !l.dep && !l.scale && l.base ? 1 : 0)),   // 0~1, 화면 애니메이션용
       lifts: level.lifts.map((l) => ({ y: l.base ? l.y1 : l.y0, dy: 0 })),
     };
+    level.links.forEach((l, i) => { if (l.clues) setRiddle(st, level, i); });
+    return st;
   }
+
+  // ───────────── 충돌과 이동 ─────────────
 
   function solidAt(level, st, tx, ty, ignore) {
     if (tx < 0 || tx >= level.w) return true;   // 좌우 끝은 벽
@@ -434,13 +498,54 @@ const Core = (() => {
 
   const overlapX = (a, bx, bw) => Math.min(a.x + a.w, bx + bw) - Math.max(a.x, bx);
 
-  function platePressed(st, p) {
-    for (const role of ROLES) {
-      if (p.who !== 'any' && p.who !== role) continue;
-      const c = st.chars[role], feet = c.y + c.h;
-      if (overlapX(c, p.x, p.w) > 0 && feet >= p.y - 2 && feet <= p.y + p.h + 3) return true;
-    }
-    return false;
+  /** 캐릭터의 발이 그 발판 위에 있나. */
+  function standsOn(c, p) {
+    const feet = c.y + c.h;
+    return overlapX(c, p.x, p.w) > 0 && feet >= p.y - 2 && feet <= p.y + p.h + 3;
+  }
+  /**
+   * 발판 위 무게. 뭉치 2, 나래 1. 뭉치 머리에 탄 나래도 뭉치가 선 발판에 무게를 더한다.
+   * @returns {number} 예: 둘이 함께 서 있으면 3
+   */
+  function plateWeight(st, p) {
+    const h = st.chars.h, l = st.chars.l;
+    let w = 0;
+    if (standsOn(h, p)) { w += WEIGHT.h; if (l.on === 'head') w += WEIGHT.l; }
+    if (l.on !== 'head' && standsOn(l, p)) w += WEIGHT.l;
+    return w;
+  }
+  function platePressed(st, p, weight) {
+    if (p.who === 'h') return standsOn(st.chars.h, p);
+    if (p.who === 'l') return st.chars.l.on !== 'head' && standsOn(st.chars.l, p);
+    return weight >= p.need;
+  }
+
+  // ───────────── 블록을 머리로 쳤을 때 ─────────────
+
+  /** 음 블록: 노래 순서와 맞으면 한 음 나아가고, 틀리면 처음부터(그 음이 첫 음이면 한 음 맞춘 것으로). */
+  function hitNote(level, st, si, role, ev) {
+    const sw = level.switches[si], li = sw.link, lk = level.links[li], tune = st.tunes[li];
+    st.note[role] = { i: si, n: (st.note[role].n + 1) % 1000 };
+    ev.push('note:' + si);
+    const p = st.seq[li];
+    if (p >= lk.len) return;                                      // 이미 다 부른 노래
+    if (sw.k === tune[p]) { st.seq[li] = p + 1; if (p + 1 < lk.len) ev.push('tunestep:' + li); }
+    else { st.seq[li] = sw.k === tune[0] ? 1 : 0; if (p > 0) ev.push('tunemiss:' + li); }
+  }
+  /** 종: 지금 블록 상태가 답과 같으면 풀리고, 다르면 틀린 횟수가 늘어 새 문제가 나온다. */
+  function ringBell(level, st, si, ev) {
+    const li = level.switches[si].link, lk = level.links[li], P = level.plates.length;
+    ev.push('bell:' + si);
+    if (st.mono[li] >= 1) return;
+    if (lk.code.every((sg, k) => st.sw[sg - P] === st.codes[li][k])) st.mono[li] = 1;
+    else { st.tries[li] = Math.min(MONO_MAX, st.tries[li] + 1); setRiddle(st, level, li); ev.push('riddlemiss:' + li); }
+  }
+  function hitBlock(level, st, si, role, ev) {
+    const sw = level.switches[si];
+    if (sw.owner !== role && sw.owner !== 'any') { ev.push('thunk:' + si); return; }
+    if (sw.kind === 'note') hitNote(level, st, si, role, ev);
+    else if (sw.kind === 'bell') ringBell(level, st, si, ev);
+    else { st.sw[si] = !st.sw[si]; ev.push('sw:' + si); }
   }
 
   function stepLocalChar(level, st, role, inp, ev) {
@@ -495,10 +600,7 @@ const Core = (() => {
     let g = hit === 'floor', on = g ? 'ground' : null;
     if (hit === 'ceil' && c.bump >= 0) {
       const si = level.swAt[c.bump];
-      if (si >= 0) {                                            // 스위치 블록을 머리로 쳤다
-        if (level.switches[si].owner === role) { st.sw[si] = !st.sw[si]; ev.push('sw:' + si); }
-        else ev.push('thunk:' + si);
-      }
+      if (si >= 0) hitBlock(level, st, si, role, ev);            // 블록을 머리로 쳤다
     }
     if (falling) {
       for (let i = 0; i < level.lifts.length; i++) {
@@ -544,40 +646,61 @@ const Core = (() => {
    * @param {object} st newState()가 만든 상태
    * @param {{h?:object,l?:object}} inputs 캐릭터별 입력 { l, r, j } (불리언)
    * @param {{h:string,l:string}} ctl 'local' = 이 기기에서 계산, 'remote' = 상대 기기가 보낸 값을 따름
-   * @returns {string[]} 이번 프레임에 일어난 일('jump:h', 'land:l', 'fall:h', 'sw:2', 'clear' 등)
+   * @returns {string[]} 이번 프레임에 일어난 일('jump:h', 'land:l', 'fall:h', 'sw:2', 'note:4', 'clear' 등)
    */
   function step(st, inputs, ctl) {
     const level = LEVELS[st.lv], ev = [], P = level.plates.length;
     st.frame++;
     for (const r of ROLES) { const c = st.chars[r]; c.px = c.x; c.py = c.y; }
 
-    // 발판
+    // 발판(무게 포함)
     for (let i = 0; i < P; i++) {
-      const now = platePressed(st, level.plates[i]);
-      if (now !== st.plates[i]) ev.push((now ? 'on:' : 'off:') + level.plates[i].id);
+      const p = level.plates[i], w = plateWeight(st, p), now = platePressed(st, p, w);
+      st.weight[i] = w;
+      if (now !== st.plates[i]) ev.push((now ? 'on:' : 'off:') + p.id);
       st.plates[i] = now;
     }
 
-    // 발판·스위치 → 문·다리 → 승강기
+    // 짝꿍 기기에서 수수께끼를 틀려 문제가 바뀌었으면 따라 바꾼다
+    for (let i = 0; i < level.links.length; i++) {
+      if (level.links[i].clues && st.riddleOf[i] !== st.tries[i]) setRiddle(st, level, i);
+    }
+
+    // 발판·스위치 → 문·다리·등불 → (다른 연결에 달린 것) → 승강기
     const sig = (i) => (i < P ? st.plates[i] : st.sw[i - P]);
-    const isOn = (r, want) => {
-      if (r.code) return r.code.every((s, k) => sig(s) === want[k]);
+    const isOn = (r, i) => {
+      if (r.dep) return r.dep.ids.every((k) => st.links[k] === r.dep.want);
+      if (r.scale) return st.mono[i] >= r.scale.n;
+      if (r.seq) return st.seq[i] >= r.len;
+      if (r.code) return r.clues ? st.mono[i] >= 1 : r.code.every((s, k) => sig(s) === st.codes[i][k]);
       if (r.xor) return r.xor.filter(sig).length % 2 === 1 ? !r.base : r.base;
       if (r.off.some(sig)) return false;
       if (r.on.some(sig)) return true;
       return r.base;
     };
-    const evalLinks = () => {
-      for (let i = 0; i < level.links.length; i++) st.links[i] = isOn(level.links[i], st.codes[i]);
-    };
-    evalLinks();
+    for (const pass of [false, true]) {
+      for (let i = 0; i < level.links.length; i++) {
+        const lk = level.links[i];
+        if (!!lk.dep !== pass) continue;
+        let v = isOn(lk, i);
+        if (lk.latch) { if (v) st.mono[i] = 1; v = st.mono[i] >= 1; }
+        st.links[i] = v;
+      }
+    }
     for (let i = 0; i < level.links.length; i++) {
       const goal = st.links[i] ? 1 : 0;
       st.linkV[i] += Math.max(-DT * 6, Math.min(DT * 6, goal - st.linkV[i]));
     }
+    // 저울: 원하는 무게와 딱 같게 잠깐 유지하면 한 단계 나아간다
+    for (let i = 0; i < level.links.length; i++) {
+      const sc = level.links[i].scale;
+      if (!sc || st.mono[i] >= sc.n) continue;
+      if (st.weight[sc.plate] === st.wants[i][st.mono[i]]) st.hold[i]++; else st.hold[i] = 0;
+      if (st.hold[i] >= HOLD) { st.mono[i]++; st.hold[i] = 0; ev.push('scalestep:' + i); }
+    }
     for (let i = 0; i < level.lifts.length; i++) {
       const lf = level.lifts[i], s = st.lifts[i];
-      const goal = isOn(lf, null) ? lf.y1 : lf.y0;
+      const goal = isOn(lf, -1) ? lf.y1 : lf.y0;
       const d = Math.max(-LIFT_SPEED * DT, Math.min(LIFT_SPEED * DT, goal - s.y));
       s.y += d; s.dy = d;
     }
@@ -596,13 +719,16 @@ const Core = (() => {
     return ev;
   }
 
+  // ───────────── 두 기기 맞추기 ─────────────
+
   const num = (v, lo, hi) => (typeof v === 'number' && isFinite(v) ? clamp(v, lo, hi) : null);
+  const int = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : null);
 
   /**
    * 상대 기기가 보낸 값을 원격 캐릭터와 그 캐릭터의 장치에 넣는다. 값은 믿지 않고 숫자만 골라 쓴다.
    * @param {object} st 상태
    * @param {'h'|'l'} role 원격 캐릭터
-   * @param {object} p { x, y, vx, f, g, o, gl, sw(켜 둔 내 스위치 비트) }
+   * @param {object} p { x, y, vx, f, g, o, gl, sw(켜 둔 내 스위치 비트), q(내 노래 진행), nt(마지막에 친 음), mo·tr(되돌아가지 않는 값) }
    */
   function setRemote(st, role, p) {
     const c = st.chars[role], level = LEVELS[st.lv];
@@ -614,7 +740,23 @@ const Core = (() => {
     c.g = !!p.g; c.gl = !!p.gl;
     c.on = p.o ? 'head' : (c.g ? 'ground' : null);
     if (Number.isInteger(p.sw)) {
-      level.switches.forEach((s, i) => { if (s.owner === role) st.sw[i] = !!((p.sw >> i) & 1); });
+      level.switches.forEach((s, i) => { if (s.owner === role && s.kind === 'toggle') st.sw[i] = !!((p.sw >> i) & 1); });
+    }
+    if (Array.isArray(p.q)) {
+      let k = 0;
+      level.links.forEach((lk, i) => {
+        if (!lk.seq || lk.owner !== role) return;
+        const v = int(p.q[k++], 0, lk.len);
+        if (v != null) st.seq[i] = v;
+      });
+    }
+    if (Array.isArray(p.nt)) {
+      const i = int(p.nt[0], 0, level.switches.length - 1), n = int(p.nt[1], 0, 999);
+      if (i != null && n != null && level.switches[i].kind === 'note') st.note[role] = { i, n };
+    }
+    for (const [key, arr] of [['mo', st.mono], ['tr', st.tries]]) {
+      if (!Array.isArray(p[key]) || p[key].length !== arr.length) continue;
+      for (let i = 0; i < arr.length; i++) { const v = int(p[key][i], 0, MONO_MAX); if (v != null && v > arr[i]) arr[i] = v; }
     }
   }
 
@@ -627,13 +769,17 @@ const Core = (() => {
   }
 
   /**
-   * 내가 켜 둔 스위치를 상대에게 보낼 객체로 만든다.
-   * @returns {{sw:number}} 예: { sw: 5 } (1번·3번이 켜져 있음)
+   * 내가 맡은 장치 상태를 상대에게 보낼 객체로 만든다. 스테이지에 없는 장치의 값은 넣지 않는다.
+   * @returns {{sw:number, q?:number[], nt?:number[], mo?:number[], tr?:number[]}} 예: { sw: 5 } (1번·3번이 켜져 있음)
    */
   function worldSnapshot(st, role) {
-    let sw = 0;
-    LEVELS[st.lv].switches.forEach((s, i) => { if (s.owner === role && st.sw[i]) sw |= 1 << i; });
-    return { sw };
+    const level = LEVELS[st.lv], out = { sw: 0 };
+    level.switches.forEach((s, i) => { if (s.owner === role && st.sw[i]) out.sw |= 1 << i; });
+    const q = [];
+    level.links.forEach((lk, i) => { if (lk.seq && lk.owner === role) q.push(st.seq[i]); });
+    if (q.length) { out.q = q; out.nt = [st.note[role].i, st.note[role].n]; }
+    if (level.mono) { out.mo = st.mono.slice(); out.tr = st.tries.slice(); }
+    return out;
   }
 
   /** 원격이던 캐릭터를 이 기기에서 이어받을 때(상대가 나감) 물리 상태를 정리한다. */
@@ -669,8 +815,9 @@ const Core = (() => {
   }
 
   return {
-    T, DT, CHAR, ROLES, LEVELS, HEAD_BOOST, LIFT_SPEED,
-    parseLevel, newState, step, setRemote, snapshot, worldSnapshot, adopt, toSpawn, syncLevel, keepsRole, genCode, other,
+    T, DT, CHAR, WEIGHT, ROLES, LEVELS, HEAD_BOOST, LIFT_SPEED, HOLD,
+    parseLevel, newState, step, setRemote, snapshot, worldSnapshot, adopt, toSpawn, syncLevel, keepsRole, other,
+    genCode, genTune, genPitch, genWants, genRiddle, clueText, clueHolds, clueSolutions,
   };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

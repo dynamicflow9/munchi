@@ -1,0 +1,149 @@
+/**
+ * 브라우저 확인(선택 사항, Playwright 필요): 6스테이지 이후의 화면 요소가 오류 없이 그려지고 메뉴가 동작하는지.
+ * 실행: node tests/browser-world.js <출력 폴더>
+ * 규칙 자체는 node 테스트가 따진다. 여기서는 '그리기·메뉴·소리 호출이 터지지 않는가'와 눈으로 볼 캡처를 남긴다.
+ */
+const { chromium } = require('playwright');
+const path = require('node:path');
+const out = process.argv[2] || 'out';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const url = 'file://' + path.resolve(__dirname, '../index.html');
+
+/** 장면: 스테이지, 고를 캐릭터, 화면 크기, 페이지 안에서 상태를 꾸미는 함수(문자열 인자 하나) */
+const SCENES = [
+  { name: 's6-asleep', lv: 6, role: 'l', vp: [390, 760], setup: () => { const G = window.__game; G.st.sw = [true, true, false, true]; stand({ h: [28, 11], l: [26, 11] }); } },
+  { name: 's7-lift', lv: 7, role: 'h', vp: [390, 760], setup: () => { stand({ h: [8, 14], l: [12, 14] }); } },
+  { name: 's7-need3', lv: 7, role: 'l', vp: [844, 390], setup: () => { stand({ h: [21, 8], l: [21, 8] }); } },
+  { name: 's8-player', lv: 8, role: 'h', vp: [390, 760], setup: () => { const G = window.__game; stand({ h: [12, 11], l: [16, 11] }); G.heard.add(0); G.heard.add(1); G.st.seq[0] = 2; } },
+  { name: 's8-listener', lv: 8, role: 'l', vp: [390, 760], setup: () => { stand({ h: [12, 11], l: [16, 11] }); } },
+  { name: 's8-flown', lv: 8, role: 'l', vp: [844, 390], setup: () => { const G = window.__game; G.st.seq[0] = 4; stand({ h: [16, 11], l: [18, 11] }); } },
+  { name: 's9-h', lv: 9, role: 'h', vp: [390, 760], setup: () => { const G = window.__game; G.st.sw[0] = true; stand({ h: [11, 11], l: [14, 11] }); } },
+  { name: 's10-pips-h', lv: 10, role: 'h', vp: [390, 760], setup: () => { stand({ h: [20, 11], l: [23, 11] }); } },
+  { name: 's10-pips-l', lv: 10, role: 'l', vp: [390, 760], setup: () => { stand({ h: [20, 11], l: [23, 11] }); } },
+  { name: 's10-duet-h', lv: 10, role: 'h', vp: [390, 760], setup: () => { const G = window.__game; G.st.mono[0] = 1; stand({ h: [50, 11], l: [52, 11] }); } },
+  { name: 's10-owl-w', lv: 10, role: 'l', vp: [844, 390], setup: () => { const G = window.__game; G.st.mono[0] = 1; G.st.mono[1] = 1; stand({ h: [70, 11], l: [74, 11] }); } },
+];
+
+(async () => {
+  const browser = await chromium.launch();
+  const errors = [];
+  const open = async (lv, vp) => {
+    const ctx = await browser.newContext({ viewport: { width: vp[0], height: vp[1] }, deviceScaleFactor: 2, hasTouch: true });
+    await ctx.addInitScript((prog) => {
+      try { localStorage.setItem('mungchi-narae:v4', prog); localStorage.setItem('mungchi-narae:max', '99'); } catch (e) { /* 저장 불가 */ }
+      window.WebSocket = undefined;
+      window.stand = (pos) => {
+        const G = window.__game, T = 32;
+        for (const r of Object.keys(pos)) {
+          const c = G.st.chars[r];
+          c.x = c.sx = pos[r][0] * T + (T - c.w) / 2; c.y = c.sy = pos[r][1] * T - c.h; c.vx = c.vy = 0;
+        }
+      };
+    }, JSON.stringify({ lv: lv - 1, ls: 5 }));
+    const page = await ctx.newPage();
+    page.on('pageerror', (e) => errors.push(`${lv}: ${e.message}`));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(`${lv} console: ${m.text()}`); });
+    await page.goto(url);
+    await sleep(300);
+    return { ctx, page };
+  };
+
+  const only = process.argv[3];
+  for (const sc of SCENES) {
+    if (only && !sc.name.includes(only)) continue;
+    const { ctx, page } = await open(sc.lv, sc.vp);
+    await page.click(sc.role === 'h' ? '#pickH' : '#pickL');
+    await sleep(150);
+    await page.evaluate(sc.setup);
+    await sleep(2600);
+    await page.screenshot({ path: `${out}/${sc.name}.png` });
+    await ctx.close();
+  }
+
+  if (!only) {
+    // 메뉴: 힌트, 다시 하기, 스테이지 고르기
+    const { ctx, page } = await open(6, [390, 760]);
+    await page.click('#pickH'); await sleep(200);
+    await page.click('#bm'); await page.click('#mHint'); await sleep(200);
+    const h1 = await page.textContent('#hintText'), n1 = await page.textContent('#hintNo');
+    await page.click('#hintMore'); await sleep(100);
+    const h2 = await page.textContent('#hintText');
+    await page.click('#hintMore'); await sleep(100);
+    const moreHidden = await page.isHidden('#hintMore');
+    await page.screenshot({ path: `${out}/menu-hint.png` });
+    console.log('힌트:', n1, '|', h1.slice(0, 20), '→', h2.slice(0, 20), '| 마지막에서 "다음" 숨김:', moreHidden);
+    if (!(h1 && h2 && h1 !== h2 && moreHidden)) errors.push('힌트가 차례로 넘어가지 않음');
+    await page.click('#hintClose');
+    const before = await page.evaluate(() => window.__game.prog.ls);
+    await page.evaluate(() => { window.__game.st.sw[0] = true; });
+    await page.click('#bm'); await page.click('#mRetry'); await sleep(300);
+    const after = await page.evaluate(() => ({ ls: window.__game.prog.ls, lv: window.__game.prog.lv, sw: window.__game.st.sw[0] }));
+    console.log('다시 하기:', JSON.stringify(after));
+    if (!(after.ls === before + 1 && after.lv === 5 && after.sw === false)) errors.push('이 스테이지 다시 하기가 동작하지 않음');
+    await page.click('#bm'); await page.click('#mStages'); await sleep(200);
+    await page.screenshot({ path: `${out}/menu-stages.png` });
+    const count = await page.locator('#stGrid button').count();
+    await page.click('#stGrid button:nth-child(9)'); await sleep(300);
+    const picked = await page.evaluate(() => ({ lv: window.__game.prog.lv, hidden: document.getElementById('stages').hidden, hud: document.getElementById('hudNo').textContent }));
+    console.log('스테이지 고르기:', count, '개 →', JSON.stringify(picked));
+    if (!(picked.lv === 8 && picked.hidden)) errors.push('스테이지 고르기가 동작하지 않음');
+    // 블록을 실제로 쳐 본다: 9스테이지 종(틀린 답) → 문제 바뀜, 말풍선 표시
+    await page.evaluate(() => stand({ h: [16, 11] }));
+    await sleep(200);
+    await page.keyboard.down(' '); await sleep(260); await page.keyboard.up(' '); await sleep(900);
+    const rid = await page.evaluate(() => ({ tries: window.__game.st.tries[0], fx: window.__game.fx.filter((p) => p.text).map((p) => p.text) }));
+    console.log('종(틀린 답):', JSON.stringify(rid));
+    if (rid.tries !== 1) errors.push('종을 쳐도 틀린 횟수가 늘지 않음');
+    await ctx.close();
+  }
+
+  // 두 기기(로컬 중계 서버가 있을 때만): 새 장치가 짝꿍 기기에 전해지는지
+  const relay = process.argv[4];
+  if (relay && !only) {
+    const mk = async (lv) => {
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 760 }, deviceScaleFactor: 1, hasTouch: true });
+      await ctx.addInitScript(([prog, r]) => {
+        try { localStorage.setItem('mungchi-narae:v4', prog); localStorage.setItem('mungchi-narae:max', '99'); } catch (e) { /* 저장 불가 */ }
+        window.MN_RELAYS = [r];
+        window.stand = (pos) => { const G = window.__game, T = 32; for (const r2 of Object.keys(pos)) { const c = G.st.chars[r2]; c.x = c.sx = pos[r2][0] * T + (T - c.w) / 2; c.y = c.sy = pos[r2][1] * T - c.h; c.vx = c.vy = 0; } };
+      }, [JSON.stringify({ lv: lv - 1, ls: 9 }), relay]);
+      const page = await ctx.newPage();
+      page.on('pageerror', (e) => errors.push(`duo: ${e.message}`));
+      return { ctx, page };
+    };
+    const web = process.argv[5] || url;
+    const A = await mk(8), B = await mk(8);
+    await A.page.goto(web + '#duo8'); await B.page.goto(web + '#duo8'); await sleep(1200);
+    await A.page.click('#pickH'); await sleep(500); await B.page.click('#pickL'); await sleep(1000);
+    for (const p of [A.page, B.page]) await p.evaluate(() => { window.__plays = []; const orig = Sound.play; Sound.play = (e, v) => { window.__plays.push(String(e)); return orig(e, v); }; });
+    // 8스테이지: 뭉치가 첫 음을 맞게 친다 → 나래 기기에서도 소리가 나고 진행이 전해진다
+    await A.page.evaluate(() => { const G = window.__game, k = G.st.tunes[0][0]; stand({ h: [[9, 12, 15][k], 11] }); });
+    await sleep(300);
+    await A.page.keyboard.down(' '); await sleep(260); await A.page.keyboard.up(' '); await sleep(1200);
+    const n8 = await Promise.all([A.page, B.page].map((p) => p.evaluate(() => ({ seq: window.__game.st.seq[0], tones: window.__plays.filter((e) => e.startsWith('tone')).length }))));
+    console.log('두 기기 8스테이지 음 블록: 친 기기', JSON.stringify(n8[0]), '/ 짝꿍 기기', JSON.stringify(n8[1]));
+    if (!(n8[0].seq === 1 && n8[1].seq === 1 && n8[0].tones >= 1 && n8[1].tones >= 1)) errors.push('음 블록의 진행·소리가 짝꿍 기기에 전해지지 않음');
+    // 9스테이지로 함께 옮겨 가서, 나래가 종을 틀리게 친다 → 두 기기의 문제가 같이 바뀐다
+    await A.page.click('#bm'); await A.page.click('#mStages'); await A.page.click('#stGrid button:nth-child(9)'); await sleep(1200);
+    const lv9 = await Promise.all([A.page, B.page].map((p) => p.evaluate(() => window.__game.prog.lv)));
+    await B.page.evaluate(() => stand({ l: [16, 11] })); await sleep(300);
+    await B.page.keyboard.down(' '); await sleep(260); await B.page.keyboard.up(' '); await sleep(1200);
+    const r9 = await Promise.all([A.page, B.page].map((p) => p.evaluate(() => ({ tries: window.__game.st.tries[0], clues: JSON.stringify(window.__game.st.clues[0]), code: window.__game.st.codes[0].join() }))));
+    console.log('두 기기 9스테이지: 스테이지', lv9.join('/'), '틀린 횟수', r9[0].tries, r9[1].tries, '문제 같음:', r9[0].clues === r9[1].clues && r9[0].code === r9[1].code);
+    if (!(lv9[0] === 8 && lv9[1] === 8 && r9[0].tries === 1 && r9[1].tries === 1 && r9[0].clues === r9[1].clues && r9[0].code === r9[1].code)) errors.push('수수께끼가 두 기기에서 같이 바뀌지 않음');
+    // 6스테이지: 각자 자기 블록을 켠다 → 두 기기 모두에서 꾸벅이가 잠든다
+    await B.page.click('#bm'); await B.page.click('#mStages'); await B.page.click('#stGrid button:nth-child(6)'); await sleep(1200);
+    await A.page.evaluate(() => { window.__game.st.sw[0] = true; });
+    await B.page.evaluate(() => { window.__game.st.sw[1] = true; window.__game.st.sw[3] = true; });
+    await sleep(1500);
+    const k6 = await Promise.all([A.page, B.page].map((p) => p.evaluate(() => ({ lv: window.__game.prog.lv, open: window.__game.st.links[0], mono: window.__game.st.mono[0], calm: window.__plays.includes('sleep') }))));
+    console.log('두 기기 6스테이지 꾸벅이:', JSON.stringify(k6[0]), '/', JSON.stringify(k6[1]));
+    if (!k6.every((k) => k.lv === 5 && k.open && k.mono === 1 && k.calm)) errors.push('꾸벅이가 두 기기에서 함께 잠들지 않음');
+    await A.page.screenshot({ path: `${out}/duo6-a.png` });
+    await A.ctx.close(); await B.ctx.close();
+  }
+
+  await browser.close();
+  console.log(errors.length ? '문제:\n' + errors.join('\n') : '문제 없음');
+  process.exit(errors.length ? 1 : 0);
+})().catch((e) => { console.error('실패:', e.message); process.exit(1); });

@@ -8,6 +8,7 @@
   const COL = { h: '#eaa83f', l: '#f0706b' }, COL2 = { h: '#c98a2b', l: '#f7aaa5' };
   const LINK_COL = ['#84dcc0', '#b9a7f5', '#7cc6f4', '#f4a3cf', '#cfe57a', '#e9eef2'];
   const INK = '#0f1b25', PAPER = '#f4ecd9', GLOW = '#ffe7a3';
+  const MAX_KEY = 'mungchi-narae:max';   // 가 본 가장 높은 스테이지(스테이지 고르기에 쓴다)
   const SAVE_KEY = 'mungchi-narae:v4', OLD_KEYS = ['mungchi-narae:v3', 'mungchi-narae:v2', 'mungchi-narae:v1'], DATA_VER = 4;
   const ROOM_CHARS = 'abcdefghjkmnpqrstuvwxyz23456789';
   const BODY_FONT = '"Gowun Dodum","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
@@ -22,13 +23,20 @@
     seen: new Set(),            // 내 화면에 안 보이지만 밟아 본 땅(흐릿하게 표시)
     cam: { x: 0, y: 0 }, view: { w: 352, h: 336, s: 1, inset: 0, dpr: 1 },
     clearAt: 0, fx: [], bannerOff: 0, uiTick: 0,
+    max: 0,                     // 가 본 가장 높은 스테이지
+    heard: new Set(),           // 쳐 본 음 블록(음높이를 표시해 준다)
+    flash: new Map(),           // 방금 친 블록 → 반짝임이 끝나는 프레임
+    noteSeen: { h: 0, l: 0 },   // 짝꿍이 친 음을 어디까지 들었나
+    calm: [], calmOf: null,     // 문지기가 비켜난 정도(0~1), 그 값이 어느 state의 것인지
+    hintNo: 0,                  // 이 스테이지에서 다음에 보여 줄 힌트
+    bubbles: [],                // 이번 프레임에 그린 문지기 말풍선 자리
     // room = 접속자끼리 상태를 나누는 통로(Claude 안: Claude의 접속자 공유 / 밖: 공개 중계 서버). kind로 구분
     net: { room: null, kind: '', code: '', state: 'off', me: null, partner: { h: null, l: null }, others: 0, last: '' },
   };
 
   // ── 저장(이 브라우저에만 남는 편의 기능. 없어도 게임은 된다) ──
   function save() {
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify(G.prog)); } catch (e) { /* 저장 불가 환경 */ }
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(G.prog)); localStorage.setItem(MAX_KEY, String(G.max)); } catch (e) { /* 저장 불가 환경 */ }
   }
   function load() {
     try {
@@ -44,7 +52,9 @@
           }
         }
       }
-      if (ended()) G.prog = { lv: 0, ls: G.prog.ls + 1 };   // 다 깬 뒤 다시 열면 처음부터
+      const max = parseInt(localStorage.getItem(MAX_KEY) || '0', 10);
+      if (max >= 0) G.max = Math.min(max, LEVELS.length - 1);
+      if (ended()) { G.max = LEVELS.length - 1; G.prog = { lv: 0, ls: G.prog.ls + 1 }; }   // 다 깬 뒤 다시 열면 처음부터
     } catch (e) { /* 손상된 값은 무시 */ }
   }
 
@@ -55,10 +65,13 @@
     if (!ended() && G.loadedKey !== key) {
       G.st = Core.newState(lv, G.prog.ls);
       G.clearAt = 0; G.fx.length = 0; G.seen = new Set();
+      G.heard = new Set(); G.flash = new Map(); G.noteSeen = { h: 0, l: 0 }; G.hintNo = 0;
+      $('hint').hidden = true;
       snapCam();
       if (!ended()) banner(`${lv + 1} / ${LEVELS.length}`, LEVELS[lv].name, 150);
     }
     G.loadedKey = key;
+    if (Math.min(G.prog.lv, LEVELS.length - 1) > G.max) { G.max = Math.min(G.prog.lv, LEVELS.length - 1); save(); }
     $('ending').hidden = !ended();
     $('hudNo').textContent = `${lv + 1} / ${LEVELS.length}`;
     $('hudName').textContent = LEVELS[lv].name;
@@ -183,6 +196,9 @@
     const ev = Core.step(G.st, inputs, G.ctl);
     for (const e of ev) onEvent(e);
     hearSwitches(ev);
+    hearPartner();
+    watchGuards();
+    singTunes();
     remember();
     if (G.st.cleared && !G.clearAt) G.clearAt = G.st.frame + 110;
     if (G.clearAt && G.st.frame >= G.clearAt && !ended()) setProg(G.st.lv + 1);
@@ -197,6 +213,73 @@
     const key = G.st.sw.map((v) => (v ? 1 : 0)).join('');
     if (G.swOf === G.st && key !== G.swKey && !ev.some((e) => e.startsWith('sw:'))) Sound.play('sw', 0.7);
     G.swOf = G.st; G.swKey = key;
+  }
+
+  // ── 노래 퍼즐의 소리 ──
+  /** 음 블록 수에 따라 쓰는 음(건반 번호). 낮은 음부터. */
+  const SCALE = { 2: [72, 79], 3: [72, 76, 79], 4: [72, 76, 79, 84], 5: [72, 74, 76, 79, 81], 6: [72, 74, 76, 79, 81, 84] };
+  /** 연결 li의 노래에서 k번째 음 블록이 내는 음. */
+  function toneOf(li, k) {
+    const n = LEVELS[G.st.lv].links[li].seq.length;
+    return (SCALE[n] || SCALE[6])[G.st.pitch[li][k]] || 76;
+  }
+  /** 음 블록 si가 울린다: 소리, 반짝임, 떠오르는 음표. 한 번 쳐 본 블록은 음높이를 기억해 표시한다. */
+  function playNote(si, vol) {
+    const sw = LEVELS[G.st.lv].switches[si];
+    if (!sw || sw.kind !== 'note') return;
+    Sound.play('tone' + toneOf(sw.link, sw.k), vol);
+    G.flash.set(si, G.st.frame + 18); G.heard.add(si);
+    G.fx.push({ glyph: '♪', color: GLOW, x: sw.tx * T + T / 2 + 10, y: sw.ty * T - 6, vy: -34, life: 46, max: 46 });
+  }
+  /** 짝꿍이 친 음은 내 기기에서 사건이 생기지 않는다. 번호가 바뀐 것을 보고 소리를 낸다. */
+  function hearPartner() {
+    for (const r of ROLES) {
+      const nt = G.st.note[r];
+      if (G.ctl[r] === 'remote' && nt.n !== G.noteSeen[r]) playNote(nt.i, 0.85);
+      G.noteSeen[r] = nt.n;
+    }
+  }
+  /**
+   * 문지기 b의 노래 가운데 지금 내 귀에 들리는 곡과 박자. 듣는 사람 = 그 곡의 음 블록 주인이 아닌 쪽.
+   * @returns {{li:number, k:number}|null} k = 지금 부르는 음의 순서(쉬는 박이면 -1)
+   */
+  function singInfo(b, me) {
+    const lv = LEVELS[G.st.lv];
+    if (!me || !b.tunes.length) return null;
+    const li = b.tunes.find((t) => lv.links[t].owner !== me && G.st.seq[t] < lv.links[t].len);
+    if (li == null) return null;
+    const len = lv.links[li].len, period = len * NOTE_GAP + 110, ph = G.st.frame % period, k = Math.floor(ph / NOTE_GAP);
+    return { li, k: k < len && ph % NOTE_GAP < NOTE_GAP - 6 ? k : -1, start: k < len && ph % NOTE_GAP === 0 };
+  }
+  const NOTE_GAP = 28;   // 노래의 음 사이 간격(프레임)
+  const nearGuard = (b, c) => Math.abs(c.x + c.w / 2 - b.x) < 13 * T;
+  /** 메아리의 노래: 듣는 사람 기기에서만, 문지기 가까이 있을 때 소리가 난다. */
+  function singTunes() {
+    if (!G.role || ended() || !$('lobby').hidden) return;
+    const me = eyes(), c = G.st.chars[focusRole()];
+    for (const b of LEVELS[G.st.lv].bosses) {
+      const s = singInfo(b, me);
+      if (s && s.start && nearGuard(b, c)) Sound.play('tone' + toneOf(s.li, G.st.tunes[s.li][s.k]), 0.9);
+    }
+  }
+  const CALM_SAY = { kkubeok: '꾸벅이가 잠들었어요', meari: '메아리가 길을 비켜 줬어요', bueong: '정답! 부엉 선생이 비켜 줬어요', mukjik: '묵직이가 길을 비켜 줬어요' };
+  /** 문지기가 비켜나는 순간(내가 풀었든 짝꿍이 풀었든)을 알아채 소리와 효과를 낸다. */
+  function watchGuards() {
+    const lv = LEVELS[G.st.lv], fresh = G.calmOf !== G.st;
+    if (fresh) { G.calmOf = G.st; G.calm = lv.bosses.map((b) => (G.st.links[b.gate] ? 1 : 0)); G.calmOn = lv.bosses.map((b) => G.st.links[b.gate]); }
+    lv.bosses.forEach((b, i) => {
+      const on = G.st.links[b.gate];
+      if (on && !G.calmOn[i] && !fresh) {
+        Sound.play(b.kind === 'kkubeok' ? 'sleep' : 'calm');
+        say(CALM_SAY[b.kind] || '길이 열렸어요', b.x, b.y - Guard.top(b) - 26);
+        for (let k = 0; k < 26; k++) {
+          const a = Math.random() * Math.PI * 2, v = 50 + Math.random() * 120;
+          puff(b.x, b.y - 40, Math.cos(a) * v, Math.sin(a) * v - 70, [GLOW, PAPER, '#84dcc0'][k % 3], 3, 50 + Math.random() * 30);
+        }
+      }
+      G.calmOn[i] = on;
+      G.calm[i] += ((on ? 1 : 0) - G.calm[i]) * 0.07;              // 날아오르거나 엎드리는 움직임은 천천히
+    });
   }
 
   /** 이 기기에서 움직이는 캐릭터가 밟은 '보이지 않는 땅'을 기억해 둔다. */
@@ -215,15 +298,29 @@
   }
 
   function onEvent(e) {
-    Sound.play(e);
     const [what, who] = e.split(':');
+    if (what === 'note') playNote(+who, 1); else Sound.play(e);
     const lv = LEVELS[G.st.lv], c = G.st.chars[who];
     if (what === 'land' && c) for (let i = 0; i < 5; i++) puff(c.x + c.w / 2, c.y + c.h, (i - 2) * 22, -20 - Math.random() * 30, 'rgba(244,236,217,.55)', 2.5, 22);
     if (what === 'heavy' && c) say('나래가 타고 있어 못 뛰어요', c.x + c.w / 2, c.y - 34);
     if (what === 'sw' || what === 'thunk') {
       const sw = lv.switches[+who], x = sw.tx * T + T / 2, y = sw.ty * T + T;
       if (what === 'sw') for (let i = 0; i < 8; i++) puff(x, y - T / 2, (i - 3.5) * 26, -60 - Math.random() * 40, GLOW, 3, 26);
-      else say(`${NAME[sw.owner]}만 켤 수 있어요`, x, y + 16);
+      else say(`${NAME[sw.owner]}만 ${sw.kind === 'toggle' ? '켤' : '칠'} 수 있어요`, x, y + 16);
+    }
+    if (what === 'bell') {
+      const sw = lv.switches[+who];
+      G.flash.set(+who, G.st.frame + 24);
+      for (let i = 0; i < 8; i++) puff(sw.tx * T + T / 2, sw.ty * T + T / 2, (i - 3.5) * 30, -70 - Math.random() * 40, GLOW, 3, 30);
+    }
+    if (what === 'tunemiss' || what === 'riddlemiss') {
+      const b = lv.bosses.find((g) => g.gate === +who || g.tunes.indexOf(+who) >= 0), f = G.st.chars[focusRole()];
+      const text = what === 'tunemiss' ? '앗, 처음부터 다시!' : '땡! 문제가 바뀌었어요';
+      say(text, b ? b.x : f.x, b ? b.y - Guard.top(b) - 26 : f.y - 30);
+    }
+    if (what === 'scalestep') {
+      const p = lv.plates[lv.links[+who].scale.plate];
+      for (let i = 0; i < 12; i++) puff(p.x + p.w / 2, p.y - 8, (i - 5.5) * 24, -80 - Math.random() * 50, GLOW, 3, 34);
     }
     if (what === 'clear') {
       const ex = lv.exit;
@@ -243,7 +340,7 @@
     for (let i = G.fx.length - 1; i >= 0; i--) {
       const p = G.fx[i];
       p.life--;
-      if (p.text) p.y += p.vy * DT;
+      if (p.text || p.glyph) p.y += p.vy * DT;
       else { p.vy += 380 * DT; p.x += p.vx * DT; p.y += p.vy * DT; }
       if (p.life <= 0) G.fx.splice(i, 1);
     }
@@ -303,7 +400,7 @@
     const lv = LEVELS[G.st.lv], c = G.st.chars[focusRole()], v = G.view;
     const W = lv.w * T, H = lv.h * T + v.inset, vh = v.h;
     let x = c.x + c.w / 2 - v.w / 2 + c.f * 20;
-    let y = c.y + c.h / 2 - (vh - v.inset) * 0.6;
+    let y = c.y + c.h / 2 - (vh - v.inset) * 0.68;
     x = v.w >= W ? (W - v.w) / 2 : Math.max(0, Math.min(W - v.w, x));
     y = vh >= H ? H - vh : Math.max(0, Math.min(H - vh, y));
     return { x, y };
@@ -384,18 +481,161 @@
     PIP_CACHE.set(lv, e);
     return e;
   }
-  function drawSwitch(sw, on, pips, links) {
-    const x = sw.tx * T, y = sw.ty * T;
-    pips.forEach((k, n) => {                                    // 점: 색 = 걸려 있는 다리, 채워짐 = 지금 놓여 있음
-      const px = x + T / 2 - (pips.length - 1) * 7 + n * 14, py = y + T + 9;
-      ctx.fillStyle = INK; dot(px, py, 6.5);
-      ctx.fillStyle = LINK_COL[k % LINK_COL.length]; dot(px, py, 5);
-      if (!links[k]) { ctx.fillStyle = INK; dot(px, py, 3); }
-    });
-    ctx.fillStyle = COL[sw.owner]; rr(x + 1, y + 1, T - 2, T - 2, 8); ctx.fill();
+  /** 머리로 치는 블록 하나. 종류: 켜고 끄는 스위치(추리 자물쇠용은 번호가 적힘), 음 블록, 종. */
+  function drawBlock(sw, si, st, pips, showPips) {
+    const x = sw.tx * T, y = sw.ty * T, lv = LEVELS[st.lv], cx = x + T / 2, cy = y + T / 2;
+    if (showPips) {
+      pips.forEach((k, n) => {                                  // 점: 색 = 걸려 있는 다리·눈, 채워짐 = 지금 놓여(떠) 있음
+        const px = cx - (pips.length - 1) * 7 + n * 14, py = y + T + 9;
+        ctx.fillStyle = INK; dot(px, py, 6.5);
+        ctx.fillStyle = LINK_COL[k % LINK_COL.length]; dot(px, py, 5);
+        if (!st.links[k]) { ctx.fillStyle = INK; dot(px, py, 3); }
+      });
+    }
+    const lit = (G.flash.get(si) || 0) > st.frame;
+    ctx.fillStyle = sw.owner === 'any' ? PAPER : COL[sw.owner]; rr(x + 1, y + 1, T - 2, T - 2, 8); ctx.fill();
     ctx.fillStyle = INK; rr(x + 5, y + 5, T - 10, T - 10, 5); ctx.fill();
-    if (on) { ctx.fillStyle = 'rgba(255,231,163,.35)'; dot(x + T / 2, y + T / 2, 10); }
-    ctx.fillStyle = on ? GLOW : '#31475a'; dot(x + T / 2, y + T / 2, 6);
+    if (sw.kind === 'note') {
+      if (lit) { ctx.fillStyle = 'rgba(255,231,163,.35)'; dot(cx, cy, 10); }
+      ctx.fillStyle = lit ? GLOW : '#8fa3b0';                   // 음표
+      dot(cx - 3, cy + 5, 3.4); ctx.fillRect(cx - 0.6, cy - 7, 2, 12);
+      ctx.beginPath(); ctx.moveTo(cx + 1.4, cy - 7); ctx.lineTo(cx + 7, cy - 4); ctx.lineTo(cx + 1.4, cy - 1.5); ctx.closePath(); ctx.fill();
+      const n = lv.links[sw.link].seq.length, rank = st.pitch[sw.link][sw.k];
+      for (let k = 0; k < n; k++) {                             // 음높이 사다리: 쳐 본 블록만 자기 칸이 켜진다
+        const on = G.heard.has(si) && k === rank;
+        ctx.fillStyle = on ? GLOW : 'rgba(244,236,217,.22)';
+        ctx.fillRect(cx - (on ? 9 : 5), y - 7 - k * 5, on ? 18 : 10, 3);
+      }
+    } else if (sw.kind === 'bell') {
+      if (lit) { ctx.fillStyle = 'rgba(255,231,163,.4)'; dot(cx, cy, 11); }
+      ctx.fillStyle = GLOW;
+      ctx.beginPath(); ctx.arc(cx, cy, 7, Math.PI, 0); ctx.lineTo(cx + 9, cy + 6); ctx.lineTo(cx - 9, cy + 6); ctx.closePath(); ctx.fill();
+      dot(cx, cy + 8.5, 2); ctx.fillRect(cx - 1, cy - 10, 2, 4);
+    } else {
+      const on = st.sw[si];
+      if (on) { ctx.fillStyle = 'rgba(255,231,163,.35)'; dot(cx, cy, 10); }
+      if (sw.k >= 0) {                                          // 추리 자물쇠의 번호 블록
+        ctx.fillStyle = on ? GLOW : '#31475a'; rr(x + 8, y + 8, T - 16, T - 16, 4); ctx.fill();
+        ctx.fillStyle = on ? INK : PAPER; ctx.font = `13px ${BODY_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(String(sw.k + 1), cx, cy + 1);
+      } else { ctx.fillStyle = on ? GLOW : '#31475a'; dot(cx, cy, 6); }
+    }
+  }
+
+  /** 저울 접시: 지금 올라선 무게가 숫자로 보인다. */
+  function drawPan(p, weight) {
+    const y = p.y + p.h, cxp = p.x + p.w / 2;
+    ctx.fillStyle = 'rgba(15,27,37,.35)'; ctx.fillRect(p.x - 2, y - 3, p.w + 6, 4);
+    ctx.fillStyle = '#7f9aa3';
+    ctx.beginPath(); ctx.moveTo(p.x - 7, y - 9); ctx.lineTo(p.x + p.w + 7, y - 9); ctx.lineTo(p.x + p.w - 3, y); ctx.lineTo(p.x + 3, y); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(244,236,217,.5)'; ctx.fillRect(p.x - 7, y - 9, p.w + 14, 2);
+    ctx.fillStyle = 'rgba(244,236,217,.16)'; rr(cxp - 31, y + 7, 62, 24, 12); ctx.fill();   // 숫자는 땅에 새겨 캐릭터를 가리지 않는다
+    ctx.fillStyle = INK; rr(cxp - 30, y + 8, 60, 22, 11); ctx.fill();
+    ctx.fillStyle = weight ? GLOW : '#8fa3b0'; ctx.font = `13px ${BODY_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(`지금 ${weight}`, cxp, y + 19.5);
+  }
+
+  // ── 문지기와 말풍선 ──
+  /** 말풍선에 넣을 줄들. 줄 = { t: 글자 } 또는 { w, h, draw(x, y) }(그림 줄, x = 가운데). 보는 사람(me)에 따라 다르다. */
+  function guardLines(lv, st, b, me) {
+    const out = [], text = (t) => out.push({ t });
+    if (st.links[b.gate]) {
+      text({ kkubeok: '쿨쿨… 살금살금 지나가요', meari: '짹! 잘 불렀어요', bueong: '정답! 지나가렴', mukjik: '좋아. 지나가' }[b.kind] || '지나가도 돼요');
+      return out;
+    }
+    if (b.kind === 'kkubeok') {
+      const n = b.eyes.length;
+      out.push({ w: n * 22, h: 22, draw(x, y) {
+        b.eyes.forEach((k, i) => {
+          const ex = x - (n - 1) * 11 + i * 22, ey = y + 11, color = LINK_COL[k % LINK_COL.length];
+          ctx.fillStyle = INK; dot(ex, ey, 8.5);
+          if (st.links[k]) { ctx.fillStyle = color; dot(ex, ey, 7); ctx.fillStyle = INK; dot(ex, ey, 2.6); }
+          else { ctx.strokeStyle = color; ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(ex - 5, ey - 1); ctx.quadraticCurveTo(ex, ey + 4, ex + 5, ey - 1); ctx.stroke(); }
+        });
+      } });
+      text('눈을 모두 감겨 주세요');
+    } else if (b.kind === 'meari') {
+      const sing = singInfo(b, me);
+      let listen = null, play = null;
+      for (const li of b.tunes) {
+        const lk = lv.links[li], len = lk.len, n = lk.seq.length;
+        if (st.seq[li] >= len) continue;
+        if (me && lk.owner === me) {                                // 내가 칠 노래: 가락은 안 보이고 맞춘 만큼만 켜진다
+          play = lk.owner;
+          out.push({ w: len * 16 + 26, h: 18, draw(x, y) {
+            const x0 = x - (len * 16 + 26) / 2;
+            ctx.fillStyle = COL[lk.owner]; rr(x0, y + 2, 14, 14, 4); ctx.fill();
+            for (let k = 0; k < len; k++) { ctx.fillStyle = k < st.seq[li] ? '#3f9c7d' : 'rgba(15,27,37,.22)'; dot(x0 + 30 + k * 16, y + 9, 5); }
+          } });
+        } else {                                                    // 내가 듣는 노래: 높낮이가 보인다
+          listen = lk.owner;
+          const step = n > 1 ? 26 / (n - 1) : 0;
+          out.push({ w: len * 22 + 26, h: 44, draw(x, y) {
+            const x0 = x - (len * 22 + 26) / 2;
+            ctx.fillStyle = COL[lk.owner]; rr(x0, y + 15, 14, 14, 4); ctx.fill();
+            ctx.strokeStyle = 'rgba(15,27,37,.16)'; ctx.lineWidth = 1;
+            for (let r = 0; r < n; r++) { ctx.beginPath(); ctx.moveTo(x0 + 20, y + 35 - r * step); ctx.lineTo(x0 + 26 + len * 22, y + 35 - r * step); ctx.stroke(); }
+            st.tunes[li].forEach((blk, k) => {
+              const nx = x0 + 34 + k * 22, ny = y + 35 - st.pitch[li][blk] * step, now = sing && sing.li === li && sing.k === k;
+              if (now) { ctx.fillStyle = GLOW; dot(nx, ny, 9); }
+              ctx.fillStyle = INK; dot(nx, ny, now ? 6 : 4.6);
+            });
+          } });
+        }
+      }
+      if (listen) text(`${NAME[listen]}에게 높낮이를 알려 주세요`);
+      else if (play) text(`노래는 ${NAME[other(play)]}에게만 들려요`);
+    } else if (b.kind === 'bueong') {
+      const cl = st.clues[b.gate], mine = !cl ? [] : me ? cl[me] : cl.h.concat(cl.l);
+      for (const c of mine) text(Core.clueText(c));
+      out.push({ t: me ? `나머지 단서는 ${NAME[other(me)]}에게 있어요` : '블록을 맞추고 종을 쳐요', dim: true });
+    } else if (b.kind === 'mukjik') {
+      const sc = lv.links[b.gate].scale, k = st.mono[b.gate], teller = k % 2 === 0 ? 'h' : 'l';
+      out.push({ w: sc.n * 18, h: 16, draw(x, y) {                  // 몇 번째인지
+        for (let i = 0; i < sc.n; i++) { ctx.fillStyle = i < k ? '#3f9c7d' : 'rgba(15,27,37,.22)'; dot(x - (sc.n - 1) * 9 + i * 18, y + 8, 5.5); }
+      } });
+      if (!me || me === teller) text(`저울에 딱 ${st.wants[b.gate][k]}만큼!`);
+      else text(`얼마인지는 ${NAME[teller]}에게만 말했어`);
+      const hold = st.hold[b.gate] / Core.HOLD;
+      out.push({ t: '맞는 무게로 잠깐 서 있어요', dim: true });
+      if (hold > 0) out.push({ w: 90, h: 8, draw(x, y) { ctx.fillStyle = 'rgba(15,27,37,.18)'; rr(x - 45, y + 1, 90, 6, 3); ctx.fill(); ctx.fillStyle = '#3f9c7d'; rr(x - 45, y + 1, 90 * Math.min(1, hold), 6, 3); ctx.fill(); } });
+    }
+    return out;
+  }
+  function drawGuards(lv, st, me, fc, cam, v) {
+    G.bubbles = [];                                                // 이번 프레임에 그린 말풍선 자리(쪽지가 피해 간다)
+    lv.bosses.forEach((b, i) => {
+      const calm = G.calmOf === st ? G.calm[i] || 0 : 0, sing = singInfo(b, me);
+      Guard.draw(ctx, {
+        kind: b.kind, mini: b.mini, x: b.x, y: b.y, frame: st.frame + i * 37, calm,
+        sing: !!sing && sing.k >= 0 && nearGuard(b, fc),
+        eyes: b.eyes.map((k) => ({ color: LINK_COL[k % LINK_COL.length], open: st.links[k] })),
+      });
+    });
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `13px ${BODY_FONT}`;
+    lv.bosses.forEach((b, i) => {                                  // 말풍선: 가까이 가면 보이고, 화면 밖으로 나가지 않게 붙잡아 둔다
+      const d = Math.abs(fc.x + fc.w / 2 - b.x), a = Math.max(0, Math.min(1, 1 - (d - 11 * T) / (3 * T)));
+      if (a <= 0) return;
+      const rowsOf = guardLines(lv, st, b, me), calm = G.calm[i] || 0;
+      const w = Math.max(...rowsOf.map((r) => (r.t ? ctx.measureText(r.t).width : r.w))) + 24;
+      const h = rowsOf.reduce((sum, r) => sum + (r.t ? 18 : r.h + 4), 0) + 14;
+      const flies = b.kind === 'meari' || b.kind === 'bueong';
+      const bx = Math.max(cam.x + w / 2 + 6, Math.min(cam.x + v.w - w / 2 - 6, b.x));
+      // 낮은 블록(문지기 발에서 3칸 위)과 그 위 표시를 가리지 않도록 그보다 위에, 화면 위쪽 글자판 아래에 둔다
+      const head = b.y - Guard.top(b) - (flies ? calm * 80 * (b.mini ? 0.64 : 1) : 0);
+      const by = Math.max(cam.y + 50 * v.dpr / v.s, Math.min(head - 14, b.y - 132) - h);
+      G.bubbles.push({ x: bx - w / 2, y: by, w, h });
+      ctx.globalAlpha = a;
+      ctx.fillStyle = 'rgba(15,27,37,.35)'; rr(bx - w / 2 + 2, by + 3, w, h, 10); ctx.fill();
+      ctx.fillStyle = PAPER; rr(bx - w / 2, by, w, h, 10); ctx.fill();
+      if (Math.abs(bx - b.x) < w / 2 - 14 && head - 6 > by + h) { ctx.beginPath(); ctx.moveTo(b.x - 7, by + h - 1); ctx.lineTo(b.x + 7, by + h - 1); ctx.lineTo(b.x, Math.min(head - 4, by + h + 14)); ctx.closePath(); ctx.fill(); }
+      let y = by + 7;
+      for (const r of rowsOf) {
+        if (r.t) { ctx.fillStyle = r.dim ? 'rgba(15,27,37,.6)' : INK; ctx.fillText(r.t, bx, y + 10); y += 18; }
+        else { r.draw(bx, y); y += r.h + 4; ctx.font = `13px ${BODY_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; }
+      }
+      ctx.globalAlpha = 1;
+    });
   }
 
   function drawWorld() {
@@ -435,7 +675,11 @@
         const i = y * lv.w + x;
         if (lv.fake[i]) { if (lv.fake[i] === eye) drawGround(lv, x, y, y > 0 && !looks(x, y - 1)); continue; }
         if (!lv.solid[i]) continue;
-        if (lv.swAt[i] >= 0) { drawSwitch(lv.switches[lv.swAt[i]], st.sw[lv.swAt[i]], pips[lv.swAt[i]], st.links); continue; }
+        if (lv.swAt[i] >= 0) {
+          const si = lv.swAt[i], sw = lv.switches[si];
+          drawBlock(sw, si, st, pips[si], lv.pips !== 'partner' || eye === 0 || (sw.owner === 'h' ? 1 : 2) !== eye);
+          continue;
+        }
         if (lv.sees[i]) {
           if (lv.sees[i] === eye) drawSecret(x, y, true, f);
           else if (eye === 0 || G.seen.has(i)) drawSecret(x, y, false, f);
@@ -450,6 +694,7 @@
     // 문·다리
     lv.links.forEach((lk, i) => {
       const color = LINK_COL[i % LINK_COL.length], open = st.linkV[i];
+      if (lk.kind === 'lamp' || lv.bosses.some((b) => b.gate === i)) return;   // 등불은 문지기가, 문지기의 문은 문지기 그림이 대신한다
       if (lk.kind === 'gate') {
         const tx = lk.tiles[0].x, ty0 = Math.min(...lk.tiles.map((t) => t.y)), span = lk.tiles.length * T;
         const hgt = Math.max(5, span * (1 - open));
@@ -476,8 +721,16 @@
     // 발판: 색 = 무엇을 움직이는지, 겨자색 테두리 = 뭉치만, 위의 둥근 표시에 가로줄 = 밟는 동안 그 색을 끈다
     const fxs = plateEffects(lv);
     lv.plates.forEach((p, i) => {
+      if (p.scale) { drawPan(p, st.weight[i]); return; }
       const down = st.plates[i], hgt = down ? 2 : 6, fx = fxs[i];
       const main = fx.find((e) => !e.off) || fx[0];
+      if (p.need > 1) {                                           // 무게 발판: 필요한 무게만큼 점, 올라선 만큼 켜진다
+        for (let k = 0; k < p.need; k++) {
+          const px = p.x + p.w / 2 - (p.need - 1) * 7 + k * 14, py = p.y - 12;
+          ctx.fillStyle = INK; dot(px, py, 6);
+          ctx.fillStyle = k < st.weight[i] ? GLOW : '#31475a'; dot(px, py, 4);
+        }
+      }
       if (p.who === 'h') { ctx.fillStyle = COL.h; ctx.fillRect(p.x - 3, p.y + p.h - hgt - 2, p.w + 6, hgt + 2); }
       ctx.fillStyle = main.color; ctx.fillRect(p.x, p.y + p.h - hgt, p.w, hgt);
       const cxp = p.x + p.w / 2;
@@ -511,8 +764,10 @@
       ctx.fillStyle = color; rr(lf.x + 1, y, lf.w - 2, 8, 3); ctx.fill();
     });
 
-    // 안내 쪽지(어떤 쪽지는 한쪽 화면에만 보인다. 조합 쪽지는 등불 줄로 답을 보여 준다)
     const fc = st.chars[focusRole()];
+    drawGuards(lv, st, me, fc, cam, v);
+
+    // 안내 쪽지(어떤 쪽지는 한쪽 화면에만 보인다. 조합 쪽지는 등불 줄로 답을 보여 준다)
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `13px ${BODY_FONT}`;
     for (const s of lv.signs) {
       if (s.for && me && s.for !== me) continue;
@@ -523,19 +778,23 @@
       const lampH = lamps ? 26 : 0, lampW = lamps ? lamps.length * 24 + 8 : 0;
       const w = Math.max(lampW, ...lines.map((t) => ctx.measureText(t).width)) + 22, h = lines.length * 18 + 12 + lampH;
       const sx = Math.max(cam.x + w / 2 + 6, Math.min(cam.x + v.w - w / 2 - 6, s.x));
+      let sy = s.y;                                                 // 문지기 말풍선과 겹치면 그 위로 비켜 준다
+      for (const bb of G.bubbles) {
+        if (sx - w / 2 < bb.x + bb.w && sx + w / 2 > bb.x && sy < bb.y + bb.h && sy + h > bb.y) sy = bb.y - h - 6;
+      }
       ctx.globalAlpha = a;
-      ctx.fillStyle = 'rgba(15,27,37,.35)'; rr(sx - w / 2 + 2, s.y + 3, w, h, 9); ctx.fill();
-      ctx.fillStyle = PAPER; rr(sx - w / 2, s.y, w, h, 9); ctx.fill();
+      ctx.fillStyle = 'rgba(15,27,37,.35)'; rr(sx - w / 2 + 2, sy + 3, w, h, 9); ctx.fill();
+      ctx.fillStyle = PAPER; rr(sx - w / 2, sy, w, h, 9); ctx.fill();
       if (lamps) {
         lamps.forEach((k, n) => {
-          const lx = sx - (lamps.length - 1) * 12 + n * 24, ly = s.y + 17;
+          const lx = sx - (lamps.length - 1) * 12 + n * 24, ly = sy + 17;
           const owner = lv.switches[lv.links[s.code].code[k] - P].owner;
           ctx.fillStyle = COL[owner]; rr(lx - 10, ly - 10, 20, 20, 6); ctx.fill();
           ctx.fillStyle = INK; rr(lx - 7, ly - 7, 14, 14, 4); ctx.fill();
           ctx.fillStyle = st.codes[s.code][k] ? GLOW : '#31475a'; dot(lx, ly, 4.5);
         });
       }
-      ctx.fillStyle = INK; lines.forEach((t, k) => ctx.fillText(t, sx, s.y + lampH + 15 + k * 18));
+      ctx.fillStyle = INK; lines.forEach((t, k) => ctx.fillText(t, sx, sy + lampH + 15 + k * 18));
       ctx.globalAlpha = 1;
     }
 
@@ -546,7 +805,8 @@
     // 효과
     for (const p of G.fx) {
       ctx.globalAlpha = Math.min(1, p.life / (p.max * 0.5));
-      if (p.text) {
+      if (p.glyph) { ctx.font = `18px ${BODY_FONT}`; ctx.fillStyle = p.color; ctx.fillText(p.glyph, p.x, p.y); }
+      else if (p.text) {
         ctx.font = `12px ${BODY_FONT}`; const w = ctx.measureText(p.text).width + 16;
         ctx.fillStyle = INK; rr(p.x - w / 2, p.y - 11, w, 22, 11); ctx.fill();
         ctx.fillStyle = PAPER; ctx.fillText(p.text, p.x, p.y);
@@ -685,6 +945,12 @@
     bm.addEventListener('click', () => { menu.hidden = !menu.hidden; bm.setAttribute('aria-expanded', String(!menu.hidden)); });
     cv.addEventListener('pointerdown', close);
     $('mSpawn').addEventListener('click', () => { if (G.role) Core.toSpawn(G.st, focusRole()); snapCam(); close(); });
+    $('mHint').addEventListener('click', () => { showHint(); close(); });
+    $('mRetry').addEventListener('click', () => { if (!ended()) setProg(G.st.lv); close(); });
+    $('mStages').addEventListener('click', () => { openStages(); close(); });
+    $('hintMore').addEventListener('click', showHint);
+    $('hintClose').addEventListener('click', () => { $('hint').hidden = true; });
+    $('stClose').addEventListener('click', () => { $('stages').hidden = true; });
     $('mRole').addEventListener('click', () => { dropRole(''); refreshUi(); close(); });
     $('mReset').addEventListener('click', () => { setProg(0); close(); });
     const showSound = () => {
@@ -710,6 +976,32 @@
     });
   }
 
+  /** 힌트를 한 줄씩 보여 준다. 부를 때마다 다음 힌트로 넘어가고, 마지막 힌트에서 멈춘다. */
+  function showHint() {
+    const hints = LEVELS[G.st.lv].hints, i = Math.min(G.hintNo, hints.length - 1);
+    $('hintNo').textContent = hints.length ? `힌트 ${i + 1} / ${hints.length}` : '힌트';
+    $('hintText').textContent = hints.length ? hints[i] : '표지판을 천천히 읽어 보세요.';
+    $('hintMore').hidden = i >= hints.length - 1;
+    $('hint').hidden = false;
+    G.hintNo = Math.min(hints.length - 1, i + 1);
+    Sound.play('hint');
+  }
+  /** 스테이지 고르기: 가 본 곳까지만 누를 수 있다. 고르면 짝꿍도 함께 옮겨 간다(진행도 맞추기). */
+  function openStages() {
+    const grid = $('stGrid');
+    grid.textContent = '';
+    LEVELS.forEach((lv, i) => {
+      const b = document.createElement('button');
+      b.textContent = String(i + 1);
+      b.setAttribute('aria-label', `${i + 1}스테이지 ${lv.name}`);
+      b.disabled = i > G.max;
+      if (i === G.st.lv && !ended()) b.setAttribute('aria-current', 'true');
+      b.addEventListener('click', () => { $('stages').hidden = true; setProg(i); });
+      grid.appendChild(b);
+    });
+    $('stages').hidden = false;
+  }
+
   // ── 시작 ──
   function start(kept) {
     load();
@@ -726,7 +1018,9 @@
     initNet();
     refreshUi();
     if (document.fonts && document.fonts.load) {
-      const txt = LEVELS.map((l) => l.signs.map((s) => s.text).join('')).join('') + '나래가 타고 있어 못 뛰어요 뭉치만 켤 수 있어요';
+      const txt = LEVELS.map((l) => l.signs.map((s) => s.text).join('')).join('') + '나래가 타고 있어 못 뛰어요 뭉치만 켤 칠 수 있어요'
+        + Object.values(CALM_SAY).join('') + '①②③④⑤⑥번은 켠다 끈다 같다 다르다 켜는 블록은 모두 개 것 중 맨 앞 뒤 블록끼리는 이웃하지 않는다 나머지 단서는 에게 있어요'
+        + '지금 0123456789 저울에 딱 만큼! 얼마인지는 말했어 노래는 들려요 높낮이를 알려 주세요 눈을 모두 감겨 쿨쿨 살금살금 지나가요 짹 잘 불렀어요 정답 지나가렴 좋아 앗 처음부터 다시 땡 문제가 바뀌었어요 ♪';
       document.fonts.load(`13px "Gowun Dodum"`, txt).catch(() => {});
     }
     let last = performance.now(), acc = 0;

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>뭉치와 나래</title>
-<meta name="claude:search" content="둘이서 각자 폰으로 접속해 함께 깨는 2인 협동 횡스크롤 퍼즐 점프 게임. 무거운 뭉치와 가벼운 나래 중 하나를 골라, 스위치를 쳐서 다리를 뒤집고, 내 화면에만 보이는 길과 비밀 조합을 말로 알려 주며 다섯 스테이지를 지나간다. 종이를 오려 겹친 듯한 해 질 녘 풍경에 겨자색과 산호색 두 주인공이 나온다. 협동 플랫포머, 2인용 퍼즐 액션, co-op platformer.">
+<meta name="claude:search" content="둘이서 각자 폰으로 접속해 함께 깨는 2인 협동 횡스크롤 퍼즐 점프 게임. 무거운 뭉치와 가벼운 나래 중 하나를 골라, 스위치를 치고 내 화면에만 보이는 길·단서·노래를 말로 알려 주며 스테이지를 지나간다. 6스테이지부터는 꾸벅이·메아리·부엉 선생·묵직이 같은 문지기가 길을 막고, 싸우는 대신 수수께끼를 풀어 달랜다. 종이를 오려 겹친 듯한 해 질 녘 풍경에 겨자색과 산호색 두 주인공이 나온다. 협동 플랫포머, 2인용 퍼즐 액션, co-op platformer.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Gowun+Dodum&display=swap" rel="stylesheet">
@@ -47,6 +47,12 @@ button:focus-visible{outline:3px solid var(--glow);outline-offset:3px}
 #banner{position:absolute;left:0;right:0;top:24%;text-align:center;pointer-events:none;opacity:0;transform:translateY(8px);transition:opacity .35s,transform .35s}
 #banner.show{opacity:1;transform:none}
 #banner small{display:block;font-size:14px;letter-spacing:.18em;color:var(--glow)}
+#hint{position:absolute;top:52px;left:50%;transform:translateX(-50%);width:min(calc(100% - 24px),400px);background:var(--paper);color:var(--ink);border-radius:14px;padding:10px 14px 10px;box-shadow:0 6px 0 rgba(0,0,0,.25);z-index:4;display:grid;gap:6px}
+#hint b{font-family:var(--display);font-weight:400;font-size:14px;color:#9a6a12}
+#hint p{margin:0;font-size:15px;line-height:1.45;text-wrap:pretty}
+#hint div{display:flex;gap:8px;justify-content:flex-end}
+#hint button{padding:6px 12px;border-radius:999px;font-size:13px;background:rgba(15,27,37,.1)}
+#hint button#hintMore{background:var(--ink);color:var(--paper)}
 #banner strong{display:block;font-family:var(--display);font-weight:400;font-size:clamp(28px,8vw,44px);line-height:1.15;text-shadow:0 4px 0 rgba(15,27,37,.55);text-wrap:balance;padding:0 16px}
 </style>
 <div id="stage">
@@ -59,6 +65,10 @@ button:focus-visible{outline:3px solid var(--glow);outline-offset:3px}
     </div>
   </div>
   <div id="menu" hidden>
+    <button id="mHint">힌트 보기</button>
+    <button id="mRetry">이 스테이지 다시 하기</button>
+    <button id="mStages">스테이지 고르기</button>
+    <hr>
     <button id="mSpawn">시작 자리로 돌아가기</button>
     <button id="mRole">캐릭터 다시 고르기</button>
     <button id="mReset">1스테이지부터 다시</button>
@@ -67,6 +77,7 @@ button:focus-visible{outline:3px solid var(--glow);outline-offset:3px}
     <button id="mSfx" aria-pressed="true">효과음 켜짐</button>
   </div>
   <div id="banner" aria-live="polite"><small id="banSmall"></small><strong id="banBig"></strong></div>
+  <div id="hint" hidden role="status"><b id="hintNo"></b><p id="hintText"></p><div><button id="hintMore">다음 힌트</button><button id="hintClose">닫기</button></div></div>
 </div>
 
 <style>
@@ -121,6 +132,12 @@ button:focus-visible{outline:3px solid var(--glow);outline-offset:3px}
 #lobby .how{font-size:13px;color:#c9d6d8;border-top:1px solid rgba(244,236,217,.22);padding-top:12px}
 #ending h2{font-family:var(--display);font-weight:400;font-size:clamp(34px,10vw,48px);line-height:1.1;margin:0;color:var(--glow);text-wrap:balance}
 #ending p{margin:0}
+#stages h2{font-family:var(--display);font-weight:400;font-size:28px;line-height:1.1;margin:0;color:var(--glow)}
+#stages p{margin:0;font-size:14px}
+#stGrid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+#stGrid button{aspect-ratio:1;border-radius:14px;background:var(--paper);color:var(--ink);font-family:var(--display);font-size:20px;box-shadow:0 4px 0 rgba(15,27,37,.45)}
+#stGrid button[disabled]{opacity:.32;box-shadow:none;cursor:default}
+#stGrid button[aria-current="true"]{background:var(--glow)}
 .go{justify-self:start;padding:12px 20px;border-radius:999px;background:var(--paper);color:var(--ink);font-family:var(--display);font-size:18px;box-shadow:0 5px 0 rgba(15,27,37,.45)}
 </style>
 <section id="lobby" class="cover" aria-labelledby="ttl">
@@ -143,7 +160,15 @@ button:focus-visible{outline:3px solid var(--glow);outline-offset:3px}
     </div>
     <div id="lobbyStatus"><i class="dot" id="lobbyDot"></i><span id="lobbyText">같이 할 사람이 이 페이지를 열면 자동으로 연결돼요. 혼자서도 두 캐릭터를 번갈아 조작해 연습할 수 있어요.</span></div>
     <div id="invite" hidden><span>방 코드 <b id="roomCode"></b></span><button id="copyLink">초대 링크 보내기</button></div>
-    <p class="how">조작: 왼쪽 아래 ◀ ▶ 로 이동, 오른쪽 아래 버튼으로 점프. 스위치 블록은 밑에서 뛰어 머리로 쳐요. 둘 다 출구에 서면 다음 스테이지로 넘어가요. 키보드는 방향키와 스페이스.</p>
+    <p class="how">조작: 왼쪽 아래 ◀ ▶ 로 이동, 오른쪽 아래 버튼으로 점프. 스위치 블록은 밑에서 뛰어 머리로 쳐요. 둘 다 출구에 서면 다음 스테이지로 넘어가요. 막히면 오른쪽 위 ⋯ 메뉴의 힌트를 보세요. 키보드는 방향키와 스페이스.</p>
+  </div>
+</section>
+<section id="stages" class="cover" hidden aria-labelledby="stTtl">
+  <div class="card-wrap">
+    <h2 id="stTtl">스테이지 고르기</h2>
+    <p>한 번 가 본 스테이지까지 고를 수 있어요. 둘이 접속해 있으면 짝꿍도 함께 옮겨 가요.</p>
+    <div id="stGrid"></div>
+    <button class="go" id="stClose">돌아가기</button>
   </div>
 </section>
 <section id="ending" class="cover" hidden>
@@ -156,42 +181,40 @@ button:focus-visible{outline:3px solid var(--glow);outline-offset:3px}
 
 </div>
 
-<script id="core">
+<script id="stages">
 /**
- * Core — 뭉치와 나래의 게임 규칙 (DOM·네트워크와 무관한 순수 로직).
+ * STAGES — 스테이지 정의(글자 지도와 연결 설정). 규칙은 core.js가 읽어서 적용한다.
  *
- * 목적: 두 캐릭터의 물리, 장치(발판·문·다리·승강기·스위치 블록), 스테이지 클리어 판정.
- * 한 프레임 흐름: 입력 → step() → 상태(state) 변경 → 화면은 state만 읽어 그림.
+ * 지도 문자:
+ *   # 땅   . 빈칸   H/L 시작점   E 출구
+ *   소문자 = 발판, 대문자 = 문(gate)·다리(bridge) 칸
+ *   switches에 적은 글자(1~9, 그리스 글자 등) = 머리로 치는 블록. 주인만 칠 수 있다.
+ *   % = 뭉치 화면에만 보이는 땅   & = 나래 화면에만 보이는 땅   (둘 다 실제로는 단단함)
+ *   ? = 뭉치 화면에만 그려지는 가짜 땅   ! = 나래 화면에만 그려지는 가짜 땅   (실제로는 비어 있음)
  *
- * 두 기기 원칙: 각 기기는 자기 캐릭터와 자기 스위치만 계산해 알려 준다.
- *   문·다리·승강기는 발판과 스위치 상태에서 정해지므로 두 기기가 각자 계산해도 같아진다.
+ * plates:   'any' | 'h' | 'l' 또는 { need: 무게 }  (뭉치 2, 나래 1. need만큼 올라서야 눌림)
+ * switches: 'h' | 'l' 또는 { owner, kind }  (kind: 'bell' = 답을 내는 종. 음 블록은 seq에 적으면 자동으로 정해짐)
+ * links / lifts 의 연결 규칙(문은 열림, 다리는 놓임, 등불은 켜짐, 승강기는 올라감을 '켜짐'이라 한다):
+ *   code  → 적힌 스위치들이 이번 판의 조합과 모두 같을 때 켜짐
+ *           clues: true 면 조합 대신 추리 단서를 두 화면에 나눠 보여 주고, bell 블록을 쳐야 답을 낸다(틀리면 문제가 바뀜)
+ *   seq   → 적힌 음 블록을 이번 판의 노래 순서(len 음)대로 치면 켜짐
+ *   scale → 그 발판(저울) 위 무게가 원하는 값과 '딱' 같게 잠깐 유지되기를 wants번 하면 켜짐
+ *   allOn / allOff → 적힌 다른 연결이 모두 켜져(꺼져) 있으면 켜짐
+ *   xor   → 적힌 것 중 켜진 개수가 홀수면 base의 반대, 짝수면 base (칠 때마다 뒤집히는 장치)
+ *   그 밖 → off 중 하나라도 켜져 있으면 꺼짐 → on 중 하나라도 켜져 있으면 켜짐 → 아니면 base
+ *   latch: true → 한 번 켜지면 계속 켜져 있다
+ *   kind: 'lamp' 는 지도에 칸이 없는 등불(문지기의 눈, 노래 한 곡 등)
+ * lifts: tx 열, w 폭, rest/top = 윗면이 닿는 타일 행의 위쪽 모서리(꺼짐/켜짐 위치).
+ * boss:  문지기. kind(생김새), gate(막고 있는 문), eyes(눈이 되는 등불들), tunes(부르는 노래들), mini(작은 문지기)
+ * hints: 메뉴의 "힌트 보기"로 한 줄씩 보여 주는 도움말
+ * 주의: 문을 여는 발판은 그 문에서 2칸 이상 떼어 놓는다(붙어 있으면 혼자 밟고 지나갈 수 있음).
  *
  * 예제:
- *   const st = Core.newState(0);                       // 1스테이지
- *   Core.step(st, { h: { r: true }, l: {} }, { h: 'local', l: 'local' });
- *   st.chars.h.x;                                      // 뭉치가 오른쪽으로 조금 이동
+ *   STAGES[0].name;          // '먼저 가, 잡아 줄게'
+ *   STAGES[0].map[9];        // '..H.L...##....a...A...b...cc...C..d.EE..'
  */
-const Core = (() => {
+const STAGES = (() => {
   'use strict';
-
-  const T = 32;            // 타일 한 칸(px)
-  const DT = 1 / 60;       // 고정 시간 간격(초) — 기기 성능과 무관하게 같은 물리
-  const G = 1700;          // 중력(px/s²)
-  const MAX_FALL = 760;
-  const COYOTE = 0.09;     // 발이 떨어진 뒤에도 점프를 받아 주는 시간
-  const BUFFER = 0.12;     // 착지 직전 누른 점프를 기억하는 시간
-  const JUMP_CUT = 0.45;   // 점프 버튼을 일찍 떼면 낮게 뜀
-  const HEAD_BOOST = 1.15; // 뭉치 머리 위에서 뛰면 더 높이
-  const LIFT_SPEED = 64;   // 승강기 속도(px/s)
-
-  /** 캐릭터 제원. h = 뭉치(무거움), l = 나래(가벼움). */
-  const CHAR = {
-    h: { w: 26, h: 24, speed: 140, jump: 520, glide: 0 },
-    l: { w: 18, h: 28, speed: 165, jump: 620, glide: 85 },
-  };
-  const ROLES = ['h', 'l'];
-  const other = (r) => (r === 'h' ? 'l' : 'h');
-  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
   /**
    * 지도 한 줄 만들기. 지정하지 않은 칸은 빈칸('.').
@@ -211,23 +234,7 @@ const Core = (() => {
   /** 같은 줄을 n번 반복. */
   const rows = (n, line) => new Array(n).fill(line);
 
-  /**
-   * 스테이지 정의.
-   * 지도 문자:
-   *   # 땅   . 빈칸   H/L 시작점   E 출구
-   *   소문자 = 발판, 대문자 = 문(gate)·다리(bridge) 칸
-   *   1~9 = 스위치 블록(아래에서 머리로 치면 켜짐/꺼짐, 주인만 가능)
-   *   % = 뭉치 화면에만 보이는 땅   & = 나래 화면에만 보이는 땅   (둘 다 실제로는 단단함)
-   *   ? = 뭉치 화면에만 그려지는 가짜 땅   ! = 나래 화면에만 그려지는 가짜 땅   (실제로는 비어 있음)
-   * plates: 누가 밟을 수 있나('any' | 'h' | 'l'),  switches: 스위치 주인('h' | 'l')
-   * links / lifts 의 연결 규칙(문은 열림, 다리는 놓임, 승강기는 올라감을 '켜짐'이라 한다):
-   *   code가 있으면 → 적힌 스위치들이 이번 판의 조합과 모두 같을 때만 켜짐
-   *   xor가 있으면 → 적힌 것 중 켜진 개수가 홀수면 base의 반대, 짝수면 base (칠 때마다 뒤집히는 장치)
-   *   둘 다 없으면 → off 중 하나라도 켜져 있으면 꺼짐 → on 중 하나라도 켜져 있으면 켜짐 → 아니면 base
-   * lifts: tx 열, w 폭, rest/top = 윗면이 닿는 타일 행의 위쪽 모서리(꺼짐/켜짐 위치).
-   * 주의: 문을 여는 발판은 그 문에서 2칸 이상 떼어 놓는다(붙어 있으면 혼자 밟고 지나갈 수 있음).
-   */
-  const DEFS = [
+  return [
     {
       name: '먼저 가, 잡아 줄게',
       map: [
@@ -246,6 +253,11 @@ const Core = (() => {
       ],
       plates: { a: 'any', b: 'any', c: 'h', d: 'any' },
       links: { A: { kind: 'gate', on: 'ab' }, C: { kind: 'gate', on: 'cd' } },
+      hints: [
+        '발판을 밟고 있는 동안만 문이 열려요. 한 명이 밟고, 한 명이 지나가요.',
+        '지나간 사람이 문 너머 발판을 밟아 주면 남은 사람도 지나갈 수 있어요.',
+        '넓은 발판은 뭉치만 누를 수 있어요.',
+      ],
       signs: [
         { tx: 13, ty: 6, text: '발판을 밟고 있는 동안만 문이 열려요' },
         { tx: 26, ty: 6, text: '넓은 발판은 뭉치만 누를 수 있어요' },
@@ -269,6 +281,11 @@ const Core = (() => {
         B: { kind: 'bridge', xor: '2' },
         C: { kind: 'bridge', base: true, xor: '13' },
       },
+      hints: [
+        '블록 밑의 점 색이 그 블록이 뒤집는 다리예요.',
+        '나래는 다리가 없어도 점프를 꾹 눌러 날아서 건널 수 있어요.',
+        '1번은 첫 다리를 놓지만 셋째 다리를 접어요. 3번이 그것을 되돌려요.',
+      ],
       signs: [
         { tx: 5, ty: 5, text: '블록을 밑에서 머리로 치면 켜진 채로 남아요' },
         { tx: 20, ty: 4, text: '블록 밑의 점은 뒤집히는 다리예요. 채워지면 놓인 상태' },
@@ -289,6 +306,11 @@ const Core = (() => {
       ],
       switches: { 1: 'l' },
       links: { K: { kind: 'bridge', xor: '1' } },
+      hints: [
+        '허공의 디딤돌은 뭉치 화면에만 보여요. 뭉치가 말로 알려 주고 나래가 건너요.',
+        '건너간 나래가 블록을 치면 뭉치가 건널 다리가 놓여요.',
+        '널빤지 다리의 가짜 칸은 나래 화면에서만 구분돼요. 나래가 알려 주세요.',
+      ],
       signs: [
         { tx: 4, ty: 7, for: 'h', text: '허공의 디딤돌이 보이나요? 나래에게 알려 주세요' },
         { tx: 4, ty: 7, for: 'l', text: '디딤돌이 안 보여요. 뭉치가 보고 알려 줄 거예요' },
@@ -315,6 +337,11 @@ const Core = (() => {
         B: { kind: 'gate', code: '456' },
         C: { kind: 'gate', code: '789' },
       },
+      hints: [
+        '조합은 짝꿍 화면에만 적혀 있어요. 켜야 할 블록을 서로 읽어 주세요.',
+        '블록은 색이 같은 주인만 켤 수 있어요.',
+        '가장 높은 블록은 나래가 뭉치 머리를 밟고 뛰어야 닿아요.',
+      ],
       signs: [
         { tx: 10, ty: 5, for: 'l', code: 'A', show: '123', text: '뭉치 블록을 이렇게' },
         { tx: 10, ty: 5, for: 'h', text: '조합은 나래 화면에 있어요' },
@@ -348,6 +375,11 @@ const Core = (() => {
         Q: { kind: 'bridge', base: true, xor: '14' },
         R: { kind: 'bridge', xor: '23' },
       },
+      hints: [
+        '다리마다 스위치 둘에 걸려 있어요. 블록 밑 점으로 먼 다리의 상태도 알 수 있어요.',
+        '한 명이 건넌 뒤 남은 사람이 블록을 다시 쳐야 할 때가 있어요. 흩어졌다 모이세요.',
+        '마지막 디딤돌 계단은 나래 화면에만 보여요.',
+      ],
       signs: [
         { tx: 6, ty: 6.5, text: '다리마다 스위치 둘에 걸려 있어요' },
         { tx: 21, ty: 9, text: '블록 밑 점으로 먼 다리도 알 수 있어요' },
@@ -355,13 +387,230 @@ const Core = (() => {
         { tx: 48, ty: 5, for: 'h', text: '보이지 않는 디딤돌이 있어요' },
       ],
     },
+
+    // ───────────── 6~10: 속닥속닥 골목 — 문지기를 달래고 수수께끼를 푼다 ─────────────
+    {
+      // 꾸벅이: 눈(등불)이 모두 감겨야 잠든다. 눈마다 스위치 여럿에 걸려 있어 칠 때마다 뒤집힌다.
+      // 답은 1·2·4번(3번은 안 침). 4번은 높아서 뭉치 머리를 밟아야 닿는다 — tests에서 '답이 하나뿐'임을 따진다.
+      name: '꾸벅이를 재워라',
+      map: [
+        ...rows(5, R(46, [32, '#'])),
+        R(46, [12, '4'], [32, '#']),
+        ...rows(2, R(46, [32, '#'])),
+        R(46, [18, '1'], [21, '2'], [24, '3'], [32, '#']),
+        R(46, [32, 'G']),
+        R(46, [2, 'H'], [4, 'L'], [32, 'G'], [40, 'EE']),
+        ...rows(2, R(46, [0, '#', 46])),
+      ],
+      switches: { 1: 'h', 2: 'l', 3: 'h', 4: 'l' },
+      links: {
+        P: { kind: 'lamp', base: true, xor: '13' },
+        Q: { kind: 'lamp', base: true, xor: '124' },
+        R: { kind: 'lamp', base: true, xor: '23' },
+        S: { kind: 'lamp', base: true, xor: '34' },
+        G: { kind: 'gate', allOff: 'PQRS', latch: true },
+      },
+      boss: [{ kind: 'kkubeok', gate: 'G', eyes: 'PQRS' }],
+      signs: [
+        { tx: 5, ty: 6.6, text: '문지기 꾸벅이가 길을 막았어요. 눈을 모두 감기면 잠들어요' },
+        { tx: 19, ty: 4.4, text: '블록 밑의 점은 그 블록이 깜빡이게 하는 눈이에요' },
+      ],
+      hints: [
+        '블록 밑 점의 색을 보세요. 블록을 치면 그 색 눈이 떴다 감겼다 해요.',
+        '눈마다 홀수 번 깜빡여야 감겨요. 안 쳐도 되는 블록이 하나 있어요.',
+        '1번, 2번, 그리고 높은 4번이에요. 4번은 나래가 뭉치 머리를 밟고 쳐요.',
+      ],
+    },
+    {
+      // 묵직이: 승강기로 서로 올려 주고, 무게 3 발판(둘이 함께)으로 다리를 놓는다.
+      // 저울은 '딱 맞는 무게'를 세 번 원한다. 원하는 숫자는 한 사람 화면에만 보인다(번갈아).
+      name: '둘이 합쳐 셋',
+      map: [
+        ...rows(6, R(56, [25, '#', 11], [48, '#'])),
+        R(56, [48, 'G']),
+        R(56, [17, 'c'], [21, 'd'], [41, 'sss'], [48, 'G'], [52, 'EE']),
+        R(56, [14, '#', 12], [26, 'B', 9], [35, '#', 21]),
+        ...rows(4, R(56, [14, '#', 12], [35, '#', 21])),
+        R(56, [2, 'H'], [4, 'L'], [8, 'aa'], [14, '#', 12], [35, '#', 21]),
+        ...rows(2, R(56, [0, '#', 26], [35, '#', 21])),
+      ],
+      plates: { a: 'h', c: 'any', d: { need: 3 }, s: 'any' },
+      links: {
+        B: { kind: 'bridge', on: 'd', latch: true },
+        G: { kind: 'gate', scale: 's', wants: 3, pool: [1, 2, 3] },
+      },
+      lifts: [{ tx: 12, w: 2, rest: 14, top: 8, on: 'ac' }],
+      boss: [{ kind: 'mukjik', gate: 'G' }],
+      signs: [
+        { tx: 8, ty: 9.5, text: '넓은 발판을 밟는 동안 승강기가 올라가요' },
+        { tx: 20, ty: 3.5, text: '점 셋 발판은 무게 3이 필요해요. 뭉치는 2, 나래는 1' },
+      ],
+      hints: [
+        '뭉치가 넓은 발판을 밟으면 승강기가 올라가요. 나래가 먼저 타요.',
+        '위에 올라간 나래가 작은 발판을 밟아 주면 뭉치도 승강기를 탈 수 있어요.',
+        '묵직이가 원하는 숫자는 한 사람 화면에만 보여요. 나래만 서면 1, 뭉치만 서면 2, 둘이면 3.',
+      ],
+    },
+    {
+      // 메아리: 노래는 한 사람 폰에서만 들리고(보이고), 음 블록은 짝꿍 것이다. 블록의 음높이는 쳐 봐야 안다.
+      name: '메아리의 노래',
+      map: [
+        ...rows(8, R(52, [20, '#'], [42, '#'])),
+        R(52, [9, 'α'], [12, 'β'], [15, 'γ'], [20, '#'], [28, 'δ'], [31, 'ε'], [34, 'ζ'], [37, 'η'], [42, '#']),
+        R(52, [20, 'A'], [42, 'G']),
+        R(52, [2, 'H'], [4, 'L'], [20, 'A'], [42, 'G'], [47, 'EE']),
+        ...rows(2, R(52, [0, '#', 52])),
+      ],
+      switches: { α: 'h', β: 'h', γ: 'h', δ: 'l', ε: 'l', ζ: 'l', η: 'l' },
+      links: {
+        A: { kind: 'gate', seq: 'αβγ', len: 4 },
+        G: { kind: 'gate', seq: 'δεζη', len: 5 },
+      },
+      boss: [{ kind: 'meari', gate: 'A', mini: true }, { kind: 'meari', gate: 'G' }],
+      signs: [
+        { tx: 6, ty: 5, for: 'l', text: '노래가 들리나요? 높낮이를 뭉치에게 알려 주세요' },
+        { tx: 6, ty: 5, for: 'h', text: '노래는 나래에게만 들려요. 블록을 쳐서 음을 찾아요' },
+        { tx: 27, ty: 5, for: 'h', text: '이번엔 뭉치에게만 들려요. 나래에게 알려 주세요' },
+        { tx: 27, ty: 5, for: 'l', text: '이번엔 뭉치가 들어요. 블록마다 음이 달라요' },
+      ],
+      hints: [
+        '노래는 한 사람에게만 들려요. 듣는 사람이 "낮은 음, 높은 음…" 하고 말로 알려 주세요.',
+        '블록마다 음높이가 달라요. 한 번씩 쳐 보면 블록 위에 높이가 표시돼요.',
+        '틀리면 처음부터 다시 치면 돼요. 새 위의 점이 다 켜지면 통과예요.',
+      ],
+    },
+    {
+      // 부엉 선생: 단서가 두 화면에 반씩 나뉜다. 종을 쳐서 답을 내고, 틀리면 문제가 바뀐다(마구 눌러서는 못 푼다).
+      name: '부엉 선생의 수수께끼',
+      map: [
+        ...rows(8, R(54, [20, '#'], [42, '#'])),
+        R(54, [9, '1'], [11, '2'], [13, '3'], [16, '8'], [20, '#'], [28, '4'], [30, '5'], [32, '6'], [34, '7'], [37, '9'], [42, '#']),
+        R(54, [20, 'A'], [42, 'G']),
+        R(54, [2, 'H'], [4, 'L'], [20, 'A'], [42, 'G'], [48, 'EE']),
+        ...rows(2, R(54, [0, '#', 54])),
+      ],
+      switches: {
+        1: 'h', 2: 'l', 3: 'h', 4: 'h', 5: 'l', 6: 'h', 7: 'l',
+        8: { owner: 'any', kind: 'bell' }, 9: { owner: 'any', kind: 'bell' },
+      },
+      links: {
+        A: { kind: 'gate', code: '123', clues: true, bell: '8' },
+        G: { kind: 'gate', code: '4567', clues: true, bell: '9' },
+      },
+      boss: [{ kind: 'bueong', gate: 'A', mini: true }, { kind: 'bueong', gate: 'G' }],
+      signs: [
+        { tx: 6, ty: 5, text: '단서는 둘에게 반씩 있어요. 합쳐서 답을 찾아요' },
+        { tx: 16, ty: 4.5, text: '다 맞췄으면 종을 쳐요. 틀리면 문제가 바뀌어요' },
+      ],
+      hints: [
+        '내 화면의 단서와 짝꿍 화면의 단서를 서로 읽어 주세요. 둘을 합쳐야 답이 하나로 정해져요.',
+        '"같다"는 둘 다 켜거나 둘 다 끈다는 뜻이에요. 켜는 개수 단서부터 따져 보면 쉬워요.',
+        '블록을 다 맞춘 뒤에 종을 쳐요. 틀려도 괜찮아요, 새 문제가 나올 뿐이에요.',
+      ],
+    },
+    {
+      // 삼총사: 세 문지기가 연달아. 꾸벅이는 '내 블록의 점이 짝꿍 화면에만' 보이고, 메아리는 서로 번갈아 부르며, 부엉 선생은 블록 다섯 개.
+      // 꾸벅이 답: 1·3·4번(4번은 높은 블록)
+      name: '골목 삼총사',
+      map: [
+        ...rows(5, R(90, [31, '#'], [59, '#'], [82, '#'])),
+        R(90, [13, '4'], [31, '#'], [59, '#'], [82, '#']),
+        ...rows(2, R(90, [31, '#'], [59, '#'], [82, '#'])),
+        R(90, [17, '1'], [20, '2'], [23, '3'], [26, '5'], [31, '#'],
+          [37, 'α'], [39, 'β'], [41, 'γ'], [43, 'δ'], [47, 'ε'], [49, 'ζ'], [51, 'η'], [53, 'θ'], [59, '#'],
+          [65, '6'], [67, '7'], [69, '8'], [71, '9'], [73, 'ι'], [76, 'κ'], [82, '#']),
+        R(90, [31, 'A'], [59, 'B'], [82, 'G']),
+        R(90, [2, 'H'], [4, 'L'], [31, 'A'], [59, 'B'], [82, 'G'], [86, 'EE']),
+        ...rows(2, R(90, [0, '#', 90])),
+      ],
+      switches: {
+        1: 'h', 2: 'l', 3: 'h', 4: 'l', 5: 'h',
+        α: 'h', β: 'h', γ: 'h', δ: 'h', ε: 'l', ζ: 'l', η: 'l', θ: 'l',
+        6: 'h', 7: 'l', 8: 'h', 9: 'l', ι: 'h', κ: { owner: 'any', kind: 'bell' },
+      },
+      pips: 'partner',
+      links: {
+        P: { kind: 'lamp', base: true, xor: '12' },
+        Q: { kind: 'lamp', base: true, xor: '23' },
+        R: { kind: 'lamp', base: true, xor: '45' },
+        S: { kind: 'lamp', base: true, xor: '15' },
+        T: { kind: 'lamp', base: true, xor: '134' },
+        A: { kind: 'gate', allOff: 'PQRST', latch: true },
+        M: { kind: 'lamp', seq: 'αβγδ', len: 5 },
+        N: { kind: 'lamp', seq: 'εζηθ', len: 5 },
+        B: { kind: 'gate', allOn: 'MN', latch: true },
+        G: { kind: 'gate', code: '6789ι', clues: true, bell: 'κ' },
+      },
+      boss: [
+        { kind: 'kkubeok', gate: 'A', eyes: 'PQRST' },
+        { kind: 'meari', gate: 'B', tunes: 'MN' },
+        { kind: 'bueong', gate: 'G' },
+      ],
+      signs: [
+        { tx: 6, ty: 6.6, text: '내 블록의 점은 짝꿍 화면에만 보여요' },
+      ],
+      hints: [
+        '꾸벅이: 내 블록이 어느 눈에 걸렸는지는 짝꿍만 볼 수 있어요. 서로 색을 불러 주세요.',
+        '꾸벅이는 블록 셋이면 잠들어요. 높은 블록도 그중 하나예요.',
+        '메아리는 두 곡이에요. 한 곡은 뭉치가 치고 한 곡은 나래가 쳐요. 부엉 선생은 종을 치기 전에 다섯 개를 모두 따져 보세요.',
+      ],
+    },
   ];
+})();
+if (typeof module !== 'undefined') module.exports = STAGES;
+</script>
+
+<script id="core">
+/**
+ * Core — 뭉치와 나래의 게임 규칙 (DOM·네트워크와 무관한 순수 로직).
+ *
+ * 목적: 두 캐릭터의 물리, 장치(발판·문·다리·승강기·블록·문지기 퍼즐), 스테이지 클리어 판정.
+ * 한 프레임 흐름: 입력 → step() → 상태(state) 변경 → 화면은 state만 읽어 그림.
+ * 스테이지 지도는 stages.js(STAGES)에 있고, 여기서는 읽어서 계산하기 쉬운 모양으로 바꾼다.
+ *
+ * 두 기기 원칙: 각 기기는 자기 캐릭터와 자기 블록만 계산해 알려 준다.
+ *   문·다리·승강기는 발판과 스위치 상태에서 정해지므로 두 기기가 각자 계산해도 같아진다.
+ *   한 번 풀리면 되돌아가지 않는 값(문지기가 비켜 줌, 저울 진행, 수수께끼 틀린 횟수)은 '큰 쪽'을 따른다.
+ *
+ * 예제:
+ *   const st = Core.newState(0);                       // 1스테이지
+ *   Core.step(st, { h: { r: true }, l: {} }, { h: 'local', l: 'local' });
+ *   st.chars.h.x;                                      // 뭉치가 오른쪽으로 조금 이동
+ */
+const Core = (() => {
+  'use strict';
+
+  const DEFS = typeof STAGES !== 'undefined' ? STAGES : require('./stages.js');
+
+  const T = 32;            // 타일 한 칸(px)
+  const DT = 1 / 60;       // 고정 시간 간격(초) — 기기 성능과 무관하게 같은 물리
+  const G = 1700;          // 중력(px/s²)
+  const MAX_FALL = 760;
+  const COYOTE = 0.09;     // 발이 떨어진 뒤에도 점프를 받아 주는 시간
+  const BUFFER = 0.12;     // 착지 직전 누른 점프를 기억하는 시간
+  const JUMP_CUT = 0.45;   // 점프 버튼을 일찍 떼면 낮게 뜀
+  const HEAD_BOOST = 1.15; // 뭉치 머리 위에서 뛰면 더 높이
+  const LIFT_SPEED = 64;   // 승강기 속도(px/s)
+  const HOLD = 75;         // 저울: 딱 맞는 무게가 이만큼(1.25초) 이어져야 인정
+  const MONO_MAX = 99;     // 되돌아가지 않는 값의 상한(엉뚱한 값 방지)
+
+  /** 캐릭터 제원. h = 뭉치(무거움), l = 나래(가벼움). */
+  const CHAR = {
+    h: { w: 26, h: 24, speed: 140, jump: 520, glide: 0 },
+    l: { w: 18, h: 28, speed: 165, jump: 620, glide: 85 },
+  };
+  /** 무게: 발판의 need, 저울에 쓰인다. */
+  const WEIGHT = { h: 2, l: 1 };
+  const ROLES = ['h', 'l'];
+  const other = (r) => (r === 'h' ? 'l' : 'h');
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
   /**
-   * 지도 문자열을 계산하기 쉬운 스테이지 데이터로 바꾼다.
-   * @param {object} def DEFS의 원소
+   * 지도 문자열을 계산하기 쉬운 스테이지 데이터로 바꾼다. (지도 문자와 연결 규칙 설명은 stages.js 머리말)
+   * @param {object} def STAGES의 원소
    * @param {number} index 스테이지 번호(0부터) — 오류 메시지용
-   * @returns {object} { w, h, solid, dyn, sees, fake, swAt, plates, switches, links, lifts, spawn, exit, signs, name }
+   * @returns {object} { w, h, solid, dyn, sees, fake, swAt, plates, switches, links, lifts, bosses, spawn, exit, signs, hints, name }
    * @throws 줄 길이가 다르거나 연결이 빠진 경우
    */
   function parseLevel(def, index) {
@@ -375,6 +624,7 @@ const Core = (() => {
     const sees = new Uint8Array(w * h);      // 0 모두에게 보임, 1 뭉치 화면에만, 2 나래 화면에만
     const fake = new Uint8Array(w * h);      // 1 뭉치 화면에만 그려지는 가짜, 2 나래 화면에만
     const swAt = new Int16Array(w * h).fill(-1);
+    const swDef = def.switches || {};
     const spawn = {}, plateCells = {}, linkCells = {}, swCells = {};
     let ex0 = Infinity, ex1 = -Infinity, ey = -1;
     for (let y = 0; y < h; y++) {
@@ -387,7 +637,7 @@ const Core = (() => {
         else if (ch === 'H') spawn.h = { tx: x, ty: y };
         else if (ch === 'L') spawn.l = { tx: x, ty: y };
         else if (ch === 'E') { ex0 = Math.min(ex0, x); ex1 = Math.max(ex1, x); ey = y; }
-        else if (ch >= '1' && ch <= '9') {
+        else if (has(swDef, ch) || (ch >= '1' && ch <= '9')) {
           if (swCells[ch]) throw new Error(`${where}: 스위치 '${ch}'가 두 번 나옴`);
           solid[i] = 1; swCells[ch] = { x, y };
         }
@@ -400,49 +650,103 @@ const Core = (() => {
 
     const plateIds = Object.keys(plateCells).sort();
     const plates = plateIds.map((id) => {
-      const who = (def.plates || {})[id];
-      if (!who) throw new Error(`${where}: 발판 '${id}'의 주인 설정 없음`);
+      const d = (def.plates || {})[id];
+      if (!d) throw new Error(`${where}: 발판 '${id}'의 주인 설정 없음`);
+      const o = typeof d === 'string' ? { who: d } : d;
       const cells = plateCells[id];
       const x0 = Math.min(...cells.map((c) => c.x)), x1 = Math.max(...cells.map((c) => c.x));
       const y = cells[0].y;
       if (cells.some((c) => c.y !== y) || x1 - x0 + 1 !== cells.length) {
         throw new Error(`${where}: 발판 '${id}'는 한 줄로 붙어 있어야 함`);
       }
-      return { id, who, x: x0 * T + 4, y: (y + 1) * T - 6, w: (x1 - x0 + 1) * T - 8, h: 6 };
+      return {
+        id, who: o.who || 'any', need: o.need || 1, scale: false,
+        x: x0 * T + 4, y: (y + 1) * T - 6, w: (x1 - x0 + 1) * T - 8, h: 6,
+      };
     });
     const swIds = Object.keys(swCells).sort();
     const switches = swIds.map((id, i) => {
-      const owner = (def.switches || {})[id];
-      if (owner !== 'h' && owner !== 'l') throw new Error(`${where}: 스위치 '${id}'의 주인 설정 없음`);
+      const d = swDef[id], o = typeof d === 'string' ? { owner: d } : (d || {});
+      const kind = o.kind || 'toggle';
+      if (o.owner !== 'h' && o.owner !== 'l' && !(o.owner === 'any' && kind === 'bell')) {
+        throw new Error(`${where}: 스위치 '${id}'의 주인 설정 없음`);
+      }
       const c = swCells[id];
       swAt[c.y * w + c.x] = i;
-      return { id, owner, tx: c.x, ty: c.y };
+      // kind: toggle(켜고 끔) | note(음 블록) | bell(답을 내는 종).  link/k = 딸린 연결과 그 안에서 몇 번째인지
+      return { id, owner: o.owner, kind, link: -1, k: -1, tx: c.x, ty: c.y };
     });
 
     // 신호 번호: 발판 0..P-1, 그 뒤로 스위치
     const P = plates.length, used = new Set();
-    const sigIndex = (ids, what) => [...(ids || '')].map((id) => {
-      const i = id >= '1' && id <= '9' ? (swIds.indexOf(id) < 0 ? -1 : P + swIds.indexOf(id)) : plateIds.indexOf(id);
+    const sigOf = (id, what) => {
+      const s = swIds.indexOf(id), i = s >= 0 ? P + s : plateIds.indexOf(id);
       if (i < 0) throw new Error(`${where}: ${what}가 없는 발판·스위치 '${id}'를 가리킴`);
       used.add(i);
       return i;
-    });
-    /** 연결 규칙 한 벌: on(켜는 것), off(끄는 것), base(기본값), xor(뒤집는 것), code(조합 자물쇠에 쓰는 스위치들) */
+    };
+    const sigIndex = (ids, what) => [...(ids || '')].map((id) => sigOf(id, what));
+    const linkDefs = def.links || {};
+    const linkIds = [...new Set([...Object.keys(linkCells), ...Object.keys(linkDefs)])].sort();
+    const linkOf = (id, what) => {
+      const k = linkIds.indexOf(id);
+      if (k < 0) throw new Error(`${where}: ${what}가 없는 연결 '${id}'를 가리킴`);
+      return k;
+    };
+    /**
+     * 연결 규칙 한 벌. on(켜는 것), off(끄는 것), base(기본값), xor(뒤집는 것), code(조합 자물쇠), seq(노래 순서),
+     * dep(다른 연결에 달림), scale(저울), latch(한 번 켜지면 유지), clues/bell(추리 자물쇠)
+     */
     const rule = (d, what) => {
       const r = {
         on: sigIndex(d.on, what), off: sigIndex(d.off, what), base: !!d.base,
         xor: d.xor ? sigIndex(d.xor, what) : null, code: d.code ? sigIndex(d.code, what) : null,
+        seq: d.seq ? sigIndex(d.seq, what) : null, len: d.len | 0, owner: null,
+        dep: null, scale: null, latch: !!d.latch, clues: !!d.clues, bell: -1,
       };
-      if (!r.on.length && !r.off.length && !r.code && !r.xor) throw new Error(`${where}: ${what}에 연결된 발판이 없음`);
+      if (d.allOn || d.allOff) r.dep = { ids: [...(d.allOn || d.allOff)].map((id) => linkOf(id, what)), want: !!d.allOn };
+      if (d.scale) {
+        const p = plateIds.indexOf(d.scale);
+        if (p < 0) throw new Error(`${where}: ${what}의 저울 발판 '${d.scale}'가 없음`);
+        used.add(p); plates[p].scale = true;
+        r.scale = { plate: p, n: d.wants || 3, pool: d.pool || [1, 2, 3] };
+      }
+      if (d.bell) r.bell = sigOf(d.bell, what) - P;
+      if (!r.on.length && !r.off.length && !r.code && !r.xor && !r.seq && !r.dep && !r.scale) {
+        throw new Error(`${where}: ${what}에 연결된 발판이 없음`);
+      }
       return r;
     };
 
-    const linkIds = Object.keys(linkCells).sort();
     const links = linkIds.map((id, li) => {
-      const d = (def.links || {})[id];
+      const d = linkDefs[id];
       if (!d) throw new Error(`${where}: 칸 '${id}'의 연결 설정 없음`);
-      for (const c of linkCells[id]) dyn[c.y * w + c.x] = li;
-      return { id, kind: d.kind, ...rule(d, `'${id}'`), tiles: linkCells[id] };
+      const cells = linkCells[id] || [];
+      if (!cells.length && d.kind !== 'lamp') throw new Error(`${where}: 연결 '${id}'가 지도에 없음`);
+      for (const c of cells) dyn[c.y * w + c.x] = li;
+      return { id, kind: d.kind, ...rule(d, `'${id}'`), tiles: cells };
+    });
+    // 블록에 딸린 연결 표시: 음 블록(노래), 종(추리 자물쇠), 번호가 적히는 블록(추리 자물쇠)
+    links.forEach((lk, li) => {
+      if (lk.seq) {
+        lk.seq.forEach((sg, k) => {
+          const sw = switches[sg - P];
+          if (!sw || sw.kind !== 'toggle') throw new Error(`${where}: '${lk.id}'의 노래에 쓸 수 없는 블록`);
+          sw.kind = 'note'; sw.link = li; sw.k = k;
+          if (lk.owner && lk.owner !== sw.owner) throw new Error(`${where}: '${lk.id}'의 음 블록은 주인이 같아야 함`);
+          lk.owner = sw.owner;
+        });
+        if (lk.len < 2) throw new Error(`${where}: '${lk.id}'의 노래 길이(len)가 없음`);
+      }
+      if (lk.bell >= 0) {
+        const sw = switches[lk.bell];
+        if (!sw || sw.kind !== 'bell') throw new Error(`${where}: '${lk.id}'의 종이 종 블록이 아님`);
+        sw.link = li;
+      }
+      if (lk.code && lk.clues) {
+        if (lk.bell < 0) throw new Error(`${where}: 추리 자물쇠 '${lk.id}'에 종(bell)이 없음`);
+        lk.code.forEach((sg, k) => { const sw = switches[sg - P]; sw.link = li; sw.k = k; });
+      }
     });
     const lifts = (def.lifts || []).map((l, i) => ({
       x: l.tx * T, w: l.w * T, y0: l.rest * T, y1: l.top * T, ...rule(l, `승강기 ${i}`),
@@ -451,12 +755,26 @@ const Core = (() => {
       if (!used.has(i)) throw new Error(`${where}: '${i < P ? plateIds[i] : swIds[i - P]}'가 아무것에도 연결되지 않음`);
     }
 
+    // 문지기: 막고 있는 문의 칸에서 자리를 잡는다
+    const bosses = (def.boss || []).map((b) => {
+      const gate = linkOf(b.gate, '문지기'), cells = links[gate].tiles;
+      if (!cells.length) throw new Error(`${where}: 문지기의 문 '${b.gate}'가 지도에 없음`);
+      const tunes = b.tunes ? [...b.tunes].map((id) => linkOf(id, '문지기')) : (links[gate].seq ? [gate] : []);
+      return {
+        kind: b.kind, mini: !!b.mini, gate, tunes,
+        eyes: [...(b.eyes || '')].map((id) => linkOf(id, '문지기')),
+        x: cells[0].x * T + T / 2, y: (Math.max(...cells.map((c) => c.y)) + 1) * T,
+      };
+    });
+
     const px = (role) => ({
       x: spawn[role].tx * T + (T - CHAR[role].w) / 2,
       y: (spawn[role].ty + 1) * T - CHAR[role].h,
     });
     return {
-      name: def.name, w, h, solid, dyn, sees, fake, swAt, plates, switches, links, lifts,
+      name: def.name, w, h, solid, dyn, sees, fake, swAt, plates, switches, links, lifts, bosses,
+      pips: def.pips || 'all', hints: def.hints || [],
+      mono: links.some((l) => l.latch || l.scale || l.clues),
       spawn: { h: px('h'), l: px('l') },
       exit: { x: ex0 * T, y: (ey - 1) * T, w: (ex1 - ex0 + 1) * T, h: 2 * T },
       signs: (def.signs || []).map((s) => {
@@ -476,8 +794,27 @@ const Core = (() => {
 
   const LEVELS = DEFS.map(parseLevel);
 
+  // ───────────── 판마다 달라지는 문제 만들기(두 기기가 같은 seed를 쓰면 같은 문제가 나온다) ─────────────
+
+  function mix(seed, a, b, c) {
+    let x = ((seed | 0) * 2654435761 + (a + 1) * 40503 + (b + 1) * 9973 + (c | 0) * 7919) >>> 0;
+    x ^= x >>> 15; x = Math.imul(x, 2246822519) >>> 0;
+    x ^= x >>> 13; x = Math.imul(x, 3266489917) >>> 0;
+    x ^= x >>> 16;
+    return x >>> 0;
+  }
+  /** 0 이상 1 미만의 수를 차례로 내는 함수. 같은 인자면 같은 수열. */
+  function rng(seed, a, b, c) {
+    let s = mix(seed, a, b, c) || 1;
+    return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
+  }
+  function shuffle(arr, rnd) {
+    for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; }
+    return arr;
+  }
+
   /**
-   * 이번 판의 자물쇠 조합. 두 기기가 같은 seed를 쓰면 같은 조합이 나온다. 전부 꺼짐인 조합은 만들지 않는다.
+   * 이번 판의 자물쇠 조합. 전부 꺼짐인 조합은 만들지 않는다.
    * @param {number} seed 판 순번
    * @param {number} lv 스테이지 번호
    * @param {number} i 자물쇠 번호
@@ -485,13 +822,122 @@ const Core = (() => {
    * @returns {boolean[]} 예: genCode(3, 3, 0, 3) → [true, false, true]
    */
   function genCode(seed, lv, i, n) {
-    let x = ((seed | 0) * 2654435761 + (lv + 1) * 40503 + (i + 1) * 9973) >>> 0;
-    x ^= x >>> 15; x = Math.imul(x, 2246822519) >>> 0;
-    x ^= x >>> 13; x = Math.imul(x, 3266489917) >>> 0;
-    x ^= x >>> 16;
-    const v = ((x >>> 0) % ((1 << n) - 1)) + 1;
+    const v = (mix(seed, lv, i, 0) % ((1 << n) - 1)) + 1;
     return Array.from({ length: n }, (_, k) => !!((v >> k) & 1));
   }
+
+  /**
+   * 이번 판의 노래: 음 블록 번호(0..n-1)를 len개. 같은 블록이 연달아 나오지 않고, 길이가 되면 모든 블록이 한 번은 나온다.
+   * 예: genTune(1, 7, 0, 3, 4) → [2, 0, 1, 0]
+   */
+  function genTune(seed, lv, i, n, len) {
+    for (let salt = 0; salt < 40; salt++) {
+      const rnd = rng(seed, lv, i, 300 + salt), out = [];
+      for (let k = 0; k < len; k++) {
+        let v = Math.floor(rnd() * n);
+        if (n > 1 && v === out[k - 1]) v = (v + 1 + Math.floor(rnd() * (n - 1))) % n;
+        out.push(v);
+      }
+      if (len < n || new Set(out).size === n) return out;
+    }
+    return Array.from({ length: len }, (_, k) => k % n);
+  }
+  /** 블록마다의 음높이 순위(0 = 가장 낮은 음). 블록이 놓인 순서와 음높이 순서는 다르다. */
+  function genPitch(seed, lv, i, n) {
+    return shuffle(Array.from({ length: n }, (_, k) => k), rng(seed, lv, i, 500));
+  }
+  /** 저울이 차례로 원하는 무게. 같은 값이 연달아 나오지 않는다. 예: genWants(1, 6, 0, 3, [1,2,3]) → [2, 3, 1] */
+  function genWants(seed, lv, i, count, pool) {
+    const rnd = rng(seed, lv, i, 700), out = [];
+    for (let k = 0; k < count; k++) {
+      let v = Math.floor(rnd() * pool.length);
+      if (pool.length > 1 && pool[v] === out[k - 1]) v = (v + 1 + Math.floor(rnd() * (pool.length - 1))) % pool.length;
+      out.push(pool[v]);
+    }
+    return out;
+  }
+
+  // ── 추리 자물쇠: 답(켜고 끌 조합)과, 합치면 답이 하나로 정해지는 단서들 ──
+  const popcount = (m) => { let c = 0; while (m) { c += m & 1; m >>>= 1; } return c; };
+  /** 단서 c가 조합 m(비트 k = k번째 블록이 켜짐)에서 참인가. */
+  function clueHolds(c, m, n) {
+    const bit = (a) => (m >> a) & 1;
+    switch (c.t) {
+      case 'on': return bit(c.a) === 1;
+      case 'off': return bit(c.a) === 0;
+      case 'same': return bit(c.a) === bit(c.b);
+      case 'diff': return bit(c.a) !== bit(c.b);
+      case 'count': return popcount(m) === c.k;
+      case 'first': return m !== 0 && (m & -m) === (1 << c.a);
+      case 'last': return m !== 0 && 31 - Math.clz32(m) === c.a;
+      case 'apart': for (let a = 0; a + 1 < n; a++) { if (bit(a) && bit(a + 1)) return false; } return true;
+      default: return false;
+    }
+  }
+  /** 단서들을 모두 만족하는 조합의 목록. */
+  function clueSolutions(n, clues) {
+    const out = [];
+    for (let m = 0; m < 1 << n; m++) if (clues.every((c) => clueHolds(c, m, n))) out.push(m);
+    return out;
+  }
+  const CIRCLED = '①②③④⑤⑥⑦⑧⑨';
+  /** 단서를 사람이 읽는 문장으로. 예: clueText({ t: 'diff', a: 0, b: 2 }) → '①번과 ③번은 다르다' */
+  function clueText(c) {
+    const A = CIRCLED[c.a] + '번', B = CIRCLED[c.b] + '번';
+    switch (c.t) {
+      case 'on': return `${A}은 켠다`;
+      case 'off': return `${A}은 끈다`;
+      case 'same': return `${A}과 ${B}은 같다`;
+      case 'diff': return `${A}과 ${B}은 다르다`;
+      case 'count': return `켜는 블록은 모두 ${c.k}개`;
+      case 'first': return `켜는 것 중 맨 앞은 ${A}`;
+      case 'last': return `켜는 것 중 맨 뒤는 ${A}`;
+      case 'apart': return '켜는 블록끼리는 이웃하지 않는다';
+      default: return '';
+    }
+  }
+  /**
+   * 추리 문제 하나: 답과 두 사람 몫의 단서.
+   * 보장: 두 사람 단서를 합치면 답이 하나뿐이고, 한 사람 단서만으로는 정해지지 않는다. 전부 켬·전부 끔인 답은 없다.
+   * @param {number} tries 지금까지 틀린 횟수 — 틀릴 때마다 새 문제가 나온다
+   * @returns {{code: boolean[], h: object[], l: object[]}}
+   */
+  function genRiddle(seed, lv, i, n, tries) {
+    const all = (1 << n) - 1;
+    for (let salt = 0; salt < 80; salt++) {
+      const rnd = rng(seed, lv, i, 1000 + (tries | 0) * 97 + salt);
+      const m = 1 + Math.floor(rnd() * (all - 1));                 // 1 .. 2^n-2
+      const bit = (a) => (m >> a) & 1, pool = [];
+      for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) pool.push({ t: bit(a) === bit(b) ? 'same' : 'diff', a, b });
+      pool.push({ t: 'count', k: popcount(m) });
+      pool.push({ t: 'first', a: 31 - Math.clz32(m & -m) });
+      pool.push({ t: 'last', a: 31 - Math.clz32(m) });
+      if (popcount(m) >= 2 && clueHolds({ t: 'apart' }, m, n)) pool.push({ t: 'apart' });
+      shuffle(pool, rnd);
+      const direct = Math.floor(rnd() * n);                        // 직접 알려 주는 단서는 많아야 하나, 맨 뒤 순서
+      pool.push({ t: bit(direct) ? 'on' : 'off', a: direct });
+      let chosen = [], left = clueSolutions(n, []);
+      for (const c of pool) {
+        const next = left.filter((x) => clueHolds(c, x, n));
+        if (next.length < left.length) { chosen.push(c); left = next; }
+        if (left.length === 1) break;
+      }
+      if (left.length !== 1) continue;
+      for (let k = chosen.length - 1; k >= 0; k--) {               // 없어도 되는 단서는 뺀다
+        const rest = chosen.filter((_, j) => j !== k);
+        if (clueSolutions(n, rest).length === 1) chosen = rest;
+      }
+      if (chosen.length < 2 || chosen.length > 6) continue;
+      shuffle(chosen, rnd);
+      const mine = { h: chosen.filter((_, k) => k % 2 === 0), l: chosen.filter((_, k) => k % 2 === 1) };
+      return { code: Array.from({ length: n }, (_, k) => !!bit(k)), h: mine.h, l: mine.l };
+    }
+    // 여기까지 오는 일은 없지만, 만약을 위해 직접 단서로만 된 문제
+    const code = genCode(seed + (tries | 0), lv, i, n), d = code.map((v, a) => ({ t: v ? 'on' : 'off', a }));
+    return { code, h: d.filter((_, k) => k % 2 === 0), l: d.filter((_, k) => k % 2 === 1) };
+  }
+
+  // ───────────── 상태 ─────────────
 
   function newChar(level, role) {
     const s = level.spawn[role];
@@ -504,26 +950,48 @@ const Core = (() => {
     };
   }
 
+  /** 추리 자물쇠의 문제를 (틀린 횟수에 맞춰) 다시 낸다. */
+  function setRiddle(st, level, li) {
+    const lk = level.links[li], r = genRiddle(st.seed, st.lv, li, lk.code.length, st.tries[li]);
+    st.codes[li] = r.code; st.clues[li] = { h: r.h, l: r.l }; st.riddleOf[li] = st.tries[li];
+  }
+
   /**
    * 스테이지의 새 상태를 만든다.
    * @param {number} lv 스테이지 번호(0부터). 범위를 벗어나면 가장 가까운 스테이지.
-   * @param {number} [seed=0] 판 순번 — 조합 자물쇠의 답을 정한다(두 기기가 같은 값을 써야 함)
+   * @param {number} [seed=0] 판 순번 — 조합·노래·수수께끼의 답을 정한다(두 기기가 같은 값을 써야 함)
    * @returns {object} state
    */
   function newState(lv, seed) {
     lv = Math.max(0, Math.min(LEVELS.length - 1, lv | 0));
+    seed |= 0;
     const level = LEVELS[lv];
-    return {
-      lv, seed: seed | 0, frame: 0, cleared: false,
+    const st = {
+      lv, seed, frame: 0, cleared: false,
       chars: { h: newChar(level, 'h'), l: newChar(level, 'l') },
       plates: level.plates.map(() => false),
+      weight: level.plates.map(() => 0),                            // 발판 위 무게(저울·무게 발판 표시용)
       sw: level.switches.map(() => false),
-      codes: level.links.map((l, i) => (l.code ? genCode(seed | 0, lv, i, l.code.length) : null)),
-      links: level.links.map((l) => (l.code ? false : l.base)),
-      linkV: level.links.map((l) => (!l.code && l.base ? 1 : 0)),   // 0~1, 화면 애니메이션용
+      codes: level.links.map((l, i) => (l.code && !l.clues ? genCode(seed, lv, i, l.code.length) : null)),
+      clues: level.links.map(() => null),                           // 추리 자물쇠의 단서 { h: [], l: [] }
+      riddleOf: level.links.map(() => -1),
+      tunes: level.links.map((l, i) => (l.seq ? genTune(seed, lv, i, l.seq.length, l.len) : null)),
+      pitch: level.links.map((l, i) => (l.seq ? genPitch(seed, lv, i, l.seq.length) : null)),
+      seq: level.links.map((l) => (l.seq ? 0 : null)),              // 노래를 어디까지 맞게 쳤나(음 블록 주인이 계산)
+      wants: level.links.map((l, i) => (l.scale ? genWants(seed, lv, i, l.scale.n, l.scale.pool) : null)),
+      hold: level.links.map(() => 0),                               // 저울: 맞는 무게가 이어진 프레임 수
+      mono: level.links.map(() => 0),                               // 되돌아가지 않는 진행(풀림 1, 저울 단계 수) — 큰 쪽을 따름
+      tries: level.links.map(() => 0),                              // 수수께끼를 틀린 횟수 — 큰 쪽을 따름
+      note: { h: { i: -1, n: 0 }, l: { i: -1, n: 0 } },             // 마지막으로 친 음 블록(짝꿍 기기에서 소리 내는 용도)
+      links: level.links.map((l) => (l.code || l.seq || l.dep || l.scale ? false : l.base)),
+      linkV: level.links.map((l) => (!l.code && !l.seq && !l.dep && !l.scale && l.base ? 1 : 0)),   // 0~1, 화면 애니메이션용
       lifts: level.lifts.map((l) => ({ y: l.base ? l.y1 : l.y0, dy: 0 })),
     };
+    level.links.forEach((l, i) => { if (l.clues) setRiddle(st, level, i); });
+    return st;
   }
+
+  // ───────────── 충돌과 이동 ─────────────
 
   function solidAt(level, st, tx, ty, ignore) {
     if (tx < 0 || tx >= level.w) return true;   // 좌우 끝은 벽
@@ -593,13 +1061,54 @@ const Core = (() => {
 
   const overlapX = (a, bx, bw) => Math.min(a.x + a.w, bx + bw) - Math.max(a.x, bx);
 
-  function platePressed(st, p) {
-    for (const role of ROLES) {
-      if (p.who !== 'any' && p.who !== role) continue;
-      const c = st.chars[role], feet = c.y + c.h;
-      if (overlapX(c, p.x, p.w) > 0 && feet >= p.y - 2 && feet <= p.y + p.h + 3) return true;
-    }
-    return false;
+  /** 캐릭터의 발이 그 발판 위에 있나. */
+  function standsOn(c, p) {
+    const feet = c.y + c.h;
+    return overlapX(c, p.x, p.w) > 0 && feet >= p.y - 2 && feet <= p.y + p.h + 3;
+  }
+  /**
+   * 발판 위 무게. 뭉치 2, 나래 1. 뭉치 머리에 탄 나래도 뭉치가 선 발판에 무게를 더한다.
+   * @returns {number} 예: 둘이 함께 서 있으면 3
+   */
+  function plateWeight(st, p) {
+    const h = st.chars.h, l = st.chars.l;
+    let w = 0;
+    if (standsOn(h, p)) { w += WEIGHT.h; if (l.on === 'head') w += WEIGHT.l; }
+    if (l.on !== 'head' && standsOn(l, p)) w += WEIGHT.l;
+    return w;
+  }
+  function platePressed(st, p, weight) {
+    if (p.who === 'h') return standsOn(st.chars.h, p);
+    if (p.who === 'l') return st.chars.l.on !== 'head' && standsOn(st.chars.l, p);
+    return weight >= p.need;
+  }
+
+  // ───────────── 블록을 머리로 쳤을 때 ─────────────
+
+  /** 음 블록: 노래 순서와 맞으면 한 음 나아가고, 틀리면 처음부터(그 음이 첫 음이면 한 음 맞춘 것으로). */
+  function hitNote(level, st, si, role, ev) {
+    const sw = level.switches[si], li = sw.link, lk = level.links[li], tune = st.tunes[li];
+    st.note[role] = { i: si, n: (st.note[role].n + 1) % 1000 };
+    ev.push('note:' + si);
+    const p = st.seq[li];
+    if (p >= lk.len) return;                                      // 이미 다 부른 노래
+    if (sw.k === tune[p]) { st.seq[li] = p + 1; if (p + 1 < lk.len) ev.push('tunestep:' + li); }
+    else { st.seq[li] = sw.k === tune[0] ? 1 : 0; if (p > 0) ev.push('tunemiss:' + li); }
+  }
+  /** 종: 지금 블록 상태가 답과 같으면 풀리고, 다르면 틀린 횟수가 늘어 새 문제가 나온다. */
+  function ringBell(level, st, si, ev) {
+    const li = level.switches[si].link, lk = level.links[li], P = level.plates.length;
+    ev.push('bell:' + si);
+    if (st.mono[li] >= 1) return;
+    if (lk.code.every((sg, k) => st.sw[sg - P] === st.codes[li][k])) st.mono[li] = 1;
+    else { st.tries[li] = Math.min(MONO_MAX, st.tries[li] + 1); setRiddle(st, level, li); ev.push('riddlemiss:' + li); }
+  }
+  function hitBlock(level, st, si, role, ev) {
+    const sw = level.switches[si];
+    if (sw.owner !== role && sw.owner !== 'any') { ev.push('thunk:' + si); return; }
+    if (sw.kind === 'note') hitNote(level, st, si, role, ev);
+    else if (sw.kind === 'bell') ringBell(level, st, si, ev);
+    else { st.sw[si] = !st.sw[si]; ev.push('sw:' + si); }
   }
 
   function stepLocalChar(level, st, role, inp, ev) {
@@ -654,10 +1163,7 @@ const Core = (() => {
     let g = hit === 'floor', on = g ? 'ground' : null;
     if (hit === 'ceil' && c.bump >= 0) {
       const si = level.swAt[c.bump];
-      if (si >= 0) {                                            // 스위치 블록을 머리로 쳤다
-        if (level.switches[si].owner === role) { st.sw[si] = !st.sw[si]; ev.push('sw:' + si); }
-        else ev.push('thunk:' + si);
-      }
+      if (si >= 0) hitBlock(level, st, si, role, ev);            // 블록을 머리로 쳤다
     }
     if (falling) {
       for (let i = 0; i < level.lifts.length; i++) {
@@ -703,40 +1209,61 @@ const Core = (() => {
    * @param {object} st newState()가 만든 상태
    * @param {{h?:object,l?:object}} inputs 캐릭터별 입력 { l, r, j } (불리언)
    * @param {{h:string,l:string}} ctl 'local' = 이 기기에서 계산, 'remote' = 상대 기기가 보낸 값을 따름
-   * @returns {string[]} 이번 프레임에 일어난 일('jump:h', 'land:l', 'fall:h', 'sw:2', 'clear' 등)
+   * @returns {string[]} 이번 프레임에 일어난 일('jump:h', 'land:l', 'fall:h', 'sw:2', 'note:4', 'clear' 등)
    */
   function step(st, inputs, ctl) {
     const level = LEVELS[st.lv], ev = [], P = level.plates.length;
     st.frame++;
     for (const r of ROLES) { const c = st.chars[r]; c.px = c.x; c.py = c.y; }
 
-    // 발판
+    // 발판(무게 포함)
     for (let i = 0; i < P; i++) {
-      const now = platePressed(st, level.plates[i]);
-      if (now !== st.plates[i]) ev.push((now ? 'on:' : 'off:') + level.plates[i].id);
+      const p = level.plates[i], w = plateWeight(st, p), now = platePressed(st, p, w);
+      st.weight[i] = w;
+      if (now !== st.plates[i]) ev.push((now ? 'on:' : 'off:') + p.id);
       st.plates[i] = now;
     }
 
-    // 발판·스위치 → 문·다리 → 승강기
+    // 짝꿍 기기에서 수수께끼를 틀려 문제가 바뀌었으면 따라 바꾼다
+    for (let i = 0; i < level.links.length; i++) {
+      if (level.links[i].clues && st.riddleOf[i] !== st.tries[i]) setRiddle(st, level, i);
+    }
+
+    // 발판·스위치 → 문·다리·등불 → (다른 연결에 달린 것) → 승강기
     const sig = (i) => (i < P ? st.plates[i] : st.sw[i - P]);
-    const isOn = (r, want) => {
-      if (r.code) return r.code.every((s, k) => sig(s) === want[k]);
+    const isOn = (r, i) => {
+      if (r.dep) return r.dep.ids.every((k) => st.links[k] === r.dep.want);
+      if (r.scale) return st.mono[i] >= r.scale.n;
+      if (r.seq) return st.seq[i] >= r.len;
+      if (r.code) return r.clues ? st.mono[i] >= 1 : r.code.every((s, k) => sig(s) === st.codes[i][k]);
       if (r.xor) return r.xor.filter(sig).length % 2 === 1 ? !r.base : r.base;
       if (r.off.some(sig)) return false;
       if (r.on.some(sig)) return true;
       return r.base;
     };
-    const evalLinks = () => {
-      for (let i = 0; i < level.links.length; i++) st.links[i] = isOn(level.links[i], st.codes[i]);
-    };
-    evalLinks();
+    for (const pass of [false, true]) {
+      for (let i = 0; i < level.links.length; i++) {
+        const lk = level.links[i];
+        if (!!lk.dep !== pass) continue;
+        let v = isOn(lk, i);
+        if (lk.latch) { if (v) st.mono[i] = 1; v = st.mono[i] >= 1; }
+        st.links[i] = v;
+      }
+    }
     for (let i = 0; i < level.links.length; i++) {
       const goal = st.links[i] ? 1 : 0;
       st.linkV[i] += Math.max(-DT * 6, Math.min(DT * 6, goal - st.linkV[i]));
     }
+    // 저울: 원하는 무게와 딱 같게 잠깐 유지하면 한 단계 나아간다
+    for (let i = 0; i < level.links.length; i++) {
+      const sc = level.links[i].scale;
+      if (!sc || st.mono[i] >= sc.n) continue;
+      if (st.weight[sc.plate] === st.wants[i][st.mono[i]]) st.hold[i]++; else st.hold[i] = 0;
+      if (st.hold[i] >= HOLD) { st.mono[i]++; st.hold[i] = 0; ev.push('scalestep:' + i); }
+    }
     for (let i = 0; i < level.lifts.length; i++) {
       const lf = level.lifts[i], s = st.lifts[i];
-      const goal = isOn(lf, null) ? lf.y1 : lf.y0;
+      const goal = isOn(lf, -1) ? lf.y1 : lf.y0;
       const d = Math.max(-LIFT_SPEED * DT, Math.min(LIFT_SPEED * DT, goal - s.y));
       s.y += d; s.dy = d;
     }
@@ -755,13 +1282,16 @@ const Core = (() => {
     return ev;
   }
 
+  // ───────────── 두 기기 맞추기 ─────────────
+
   const num = (v, lo, hi) => (typeof v === 'number' && isFinite(v) ? clamp(v, lo, hi) : null);
+  const int = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : null);
 
   /**
    * 상대 기기가 보낸 값을 원격 캐릭터와 그 캐릭터의 장치에 넣는다. 값은 믿지 않고 숫자만 골라 쓴다.
    * @param {object} st 상태
    * @param {'h'|'l'} role 원격 캐릭터
-   * @param {object} p { x, y, vx, f, g, o, gl, sw(켜 둔 내 스위치 비트) }
+   * @param {object} p { x, y, vx, f, g, o, gl, sw(켜 둔 내 스위치 비트), q(내 노래 진행), nt(마지막에 친 음), mo·tr(되돌아가지 않는 값) }
    */
   function setRemote(st, role, p) {
     const c = st.chars[role], level = LEVELS[st.lv];
@@ -773,7 +1303,23 @@ const Core = (() => {
     c.g = !!p.g; c.gl = !!p.gl;
     c.on = p.o ? 'head' : (c.g ? 'ground' : null);
     if (Number.isInteger(p.sw)) {
-      level.switches.forEach((s, i) => { if (s.owner === role) st.sw[i] = !!((p.sw >> i) & 1); });
+      level.switches.forEach((s, i) => { if (s.owner === role && s.kind === 'toggle') st.sw[i] = !!((p.sw >> i) & 1); });
+    }
+    if (Array.isArray(p.q)) {
+      let k = 0;
+      level.links.forEach((lk, i) => {
+        if (!lk.seq || lk.owner !== role) return;
+        const v = int(p.q[k++], 0, lk.len);
+        if (v != null) st.seq[i] = v;
+      });
+    }
+    if (Array.isArray(p.nt)) {
+      const i = int(p.nt[0], 0, level.switches.length - 1), n = int(p.nt[1], 0, 999);
+      if (i != null && n != null && level.switches[i].kind === 'note') st.note[role] = { i, n };
+    }
+    for (const [key, arr] of [['mo', st.mono], ['tr', st.tries]]) {
+      if (!Array.isArray(p[key]) || p[key].length !== arr.length) continue;
+      for (let i = 0; i < arr.length; i++) { const v = int(p[key][i], 0, MONO_MAX); if (v != null && v > arr[i]) arr[i] = v; }
     }
   }
 
@@ -786,13 +1332,17 @@ const Core = (() => {
   }
 
   /**
-   * 내가 켜 둔 스위치를 상대에게 보낼 객체로 만든다.
-   * @returns {{sw:number}} 예: { sw: 5 } (1번·3번이 켜져 있음)
+   * 내가 맡은 장치 상태를 상대에게 보낼 객체로 만든다. 스테이지에 없는 장치의 값은 넣지 않는다.
+   * @returns {{sw:number, q?:number[], nt?:number[], mo?:number[], tr?:number[]}} 예: { sw: 5 } (1번·3번이 켜져 있음)
    */
   function worldSnapshot(st, role) {
-    let sw = 0;
-    LEVELS[st.lv].switches.forEach((s, i) => { if (s.owner === role && st.sw[i]) sw |= 1 << i; });
-    return { sw };
+    const level = LEVELS[st.lv], out = { sw: 0 };
+    level.switches.forEach((s, i) => { if (s.owner === role && st.sw[i]) out.sw |= 1 << i; });
+    const q = [];
+    level.links.forEach((lk, i) => { if (lk.seq && lk.owner === role) q.push(st.seq[i]); });
+    if (q.length) { out.q = q; out.nt = [st.note[role].i, st.note[role].n]; }
+    if (level.mono) { out.mo = st.mono.slice(); out.tr = st.tries.slice(); }
+    return out;
   }
 
   /** 원격이던 캐릭터를 이 기기에서 이어받을 때(상대가 나감) 물리 상태를 정리한다. */
@@ -828,8 +1378,9 @@ const Core = (() => {
   }
 
   return {
-    T, DT, CHAR, ROLES, LEVELS, HEAD_BOOST, LIFT_SPEED,
-    parseLevel, newState, step, setRemote, snapshot, worldSnapshot, adopt, toSpawn, syncLevel, keepsRole, genCode, other,
+    T, DT, CHAR, WEIGHT, ROLES, LEVELS, HEAD_BOOST, LIFT_SPEED, HOLD,
+    parseLevel, newState, step, setRemote, snapshot, worldSnapshot, adopt, toSpawn, syncLevel, keepsRole, other,
+    genCode, genTune, genPitch, genWants, genRiddle, clueText, clueHolds, clueSolutions,
   };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
@@ -1030,6 +1581,11 @@ const Sound = (() => {
     { w: 'sine', f: [hz(m), hz(m)], t: i * gap, d, v },
     { w: 'triangle', f: [hz(m + 12), hz(m + 12)], t: i * gap, d: d * 0.45, v: v * 0.25 },
   ]);
+  /** 오르골 같은 한 음. 노래 퍼즐의 음 블록과 메아리의 노래에 쓴다. */
+  const bell = (m) => [
+    { w: 'sine', f: [hz(m), hz(m)], d: 0.42, v: 0.22 },
+    { w: 'triangle', f: [hz(m + 12), hz(m + 12)], d: 0.14, v: 0.06 },
+  ];
   const SFX = {
     // 폰의 작은 스피커는 300Hz 아래를 거의 내지 못한다. 묵직한 소리도 그 위에서 들리게 잡았다
     'jump:h': [{ w: 'triangle', f: [300, 470], d: 0.15, v: 0.26 }],                       // 뭉치: 묵직하게 '붕'
@@ -1045,6 +1601,17 @@ const Sound = (() => {
     clear: chime([72, 76, 79, 84, 88], 0.085, 0.55, 0.16),
     pick: chime([77, 84], 0.07, 0.3, 0.14),
     swap: [{ w: 'sine', f: [700, 780], d: 0.06, v: 0.1 }],
+    // ── 6스테이지부터: 문지기 퍼즐 ──
+    note: bell(76),                                                                       // 음 블록(음높이를 모를 때의 기본 소리)
+    tone72: bell(72), tone74: bell(74), tone76: bell(76), tone79: bell(79), tone81: bell(81), tone84: bell(84),   // 노래의 음들(도 레 미 솔 라 도)
+    tunestep: [{ w: 'sine', f: [hz(96), hz(96)], d: 0.05, v: 0.05 }],
+    tunemiss: [{ w: 'triangle', f: [hz(70), hz(70)], d: 0.12, v: 0.14 }, { w: 'triangle', f: [hz(65), hz(65)], t: 0.11, d: 0.2, v: 0.14 }],
+    bell: [{ w: 'sine', f: [hz(88), hz(88)], d: 0.5, v: 0.2 }, { w: 'sine', f: [hz(95), hz(95)], d: 0.3, v: 0.08 }, { w: 'triangle', f: [hz(100), hz(100)], d: 0.08, v: 0.06 }],
+    riddlemiss: [{ w: 'sine', f: [hz(67), hz(66)], d: 0.16, v: 0.2 }, { w: 'sine', f: [hz(62), hz(60)], t: 0.2, d: 0.28, v: 0.2 }],   // 부엉
+    scalestep: chime([79, 86], 0.09, 0.3, 0.15),
+    calm: chime([76, 79, 84, 88, 91], 0.1, 0.5, 0.13),                                    // 문지기가 비켜 줌
+    sleep: chime([84, 79, 76, 72], 0.16, 0.45, 0.12),                                     // 꾸벅이가 잠듦(자장가처럼 내려감)
+    hint: [{ n: true, lp: 2400, d: 0.06, v: 0.1 }, { w: 'sine', f: [hz(84), hz(86)], t: 0.04, d: 0.12, v: 0.08 }],
   };
 
   /** 게임 사건 이름('jump:l', 'sw:2', 'on:a', 'clear')에 맞는 효과음 이름. 없으면 null. 예: sfxName('sw:2') → 'sw' */
@@ -1341,6 +1908,195 @@ const Sound = (() => {
 if (typeof module !== 'undefined') module.exports = Sound;
 </script>
 
+<script id="guard">
+/**
+ * Guard — 문지기 그리기(캔버스). 상태를 받아 그리기만 하고 아무것도 바꾸지 않는다.
+ *
+ * 문지기는 싸우는 상대가 아니다. 길을 막고 있다가, 퍼즐이 풀리면 잠들거나 날아올라 비켜 준다.
+ *   kkubeok 꾸벅이   — 눈이 여러 개인 졸린 덩어리. 눈을 모두 감기면 잠든다
+ *   meari   메아리   — 노래하는 새. 노래를 따라 치면 문 위로 날아오른다
+ *   bueong  부엉 선생 — 안경 쓴 부엉이. 수수께끼를 맞히면 날아오른다
+ *   mukjik  묵직이   — 돌덩이. 저울을 맞추면 납작 엎드린다
+ *
+ * 쓰는 법:
+ *   Guard.draw(ctx, { kind: 'kkubeok', x: 320, y: 352, frame: 120, calm: 0, eyes: [{ color: '#b9a7f5', open: true }] });
+ *     x = 가운데, y = 발바닥(땅), calm = 0(막고 있음) ~ 1(비켜 줌), mini = 작은 문지기, sing = 노래하는 중
+ *   Guard.top({ kind: 'meari', mini: true })   // → 머리 꼭대기 높이(px). 말풍선을 붙일 자리
+ */
+const Guard = (() => {
+  'use strict';
+  const INK = '#0f1b25', PAPER = '#f4ecd9', GLOW = '#ffe7a3';
+  const MINI = 0.64, FLY = 80;   // 작은 문지기의 크기 비율, 날아오르는 높이(px)
+  const HEIGHT = { kkubeok: 92, meari: 60, bueong: 74, mukjik: 66 };
+  const NAME = { kkubeok: '꾸벅이', meari: '메아리', bueong: '부엉 선생', mukjik: '묵직이' };
+
+  const dot = (ctx, x, y, r) => { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); };
+  const oval = (ctx, x, y, rx, ry, rot) => { ctx.beginPath(); ctx.ellipse(x, y, rx, ry, rot || 0, 0, 7); ctx.fill(); };
+  const shadow = (ctx, rx, a) => { ctx.fillStyle = `rgba(15,27,37,${a})`; oval(ctx, 0, 1, rx, 4); };
+
+  /** 눈 n개를 놓을 자리(가운데 기준). 3개까지 한 줄, 그 뒤로 두 줄. */
+  function eyeSpots(n) {
+    const rows = n <= 3 ? [n] : [Math.ceil(n / 2), Math.floor(n / 2)], out = [];
+    rows.forEach((cnt, r) => {
+      for (let k = 0; k < cnt; k++) out.push({ x: (k - (cnt - 1) / 2) * 19, y: (rows.length === 1 ? -38 : -47) + r * 19 });
+    });
+    return out;
+  }
+
+  function kkubeok(ctx, o) {
+    const breathe = Math.sin(o.frame * 0.045) * 1.6 * (1 - o.calm);
+    shadow(ctx, 40, 0.3);
+    ctx.save();
+    ctx.scale(1 + o.calm * 0.1, 1 - o.calm * 0.3);                  // 잠들면 납작하게 퍼진다
+    const top = -68 - breathe;
+    const body = () => {
+      ctx.beginPath(); ctx.moveTo(-38, 0);
+      ctx.bezierCurveTo(-45, -32, -30, top, 0, top); ctx.bezierCurveTo(30, top, 45, -32, 38, 0); ctx.closePath();
+    };
+    ctx.fillStyle = '#8f7fd6'; body(); ctx.fill();
+    ctx.save(); body(); ctx.clip(); ctx.fillStyle = '#7566c0'; ctx.fillRect(-46, -13, 92, 14); ctx.restore();
+    // 눈: 색 = 걸려 있는 등불. 감긴 눈도 색이 남아 어느 눈인지 알 수 있다
+    const eyes = o.eyes || [], spots = eyeSpots(eyes.length);
+    eyes.forEach((e, k) => {
+      const s = spots[k];
+      if (e.open) {
+        ctx.fillStyle = INK; dot(ctx, s.x, s.y, 8.6);
+        ctx.fillStyle = PAPER; dot(ctx, s.x, s.y, 7.4);
+        ctx.fillStyle = e.color; dot(ctx, s.x, s.y + 1, 4.8);
+        ctx.fillStyle = INK; dot(ctx, s.x, s.y + 1.4, 2.2);
+        ctx.fillStyle = '#8f7fd6'; ctx.fillRect(s.x - 8, s.y - 9, 16, 5);   // 졸려서 반쯤 내려온 눈꺼풀
+      } else {
+        ctx.lineCap = 'round';
+        for (const [color, wdt] of [[INK, 5], [e.color, 2.6]]) {
+          ctx.strokeStyle = color; ctx.lineWidth = wdt;
+          ctx.beginPath(); ctx.moveTo(s.x - 6, s.y); ctx.quadraticCurveTo(s.x, s.y + 5, s.x + 6, s.y); ctx.stroke();
+        }
+      }
+    });
+    ctx.strokeStyle = INK; ctx.lineWidth = 1.8; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(0, -15, o.calm > 0.5 ? 3 : 2.2, 0, o.calm > 0.5 ? 7 : Math.PI); ctx.stroke();   // 입(잠들면 동그랗게)
+    // 잠옷 모자
+    ctx.fillStyle = PAPER;
+    ctx.beginPath(); ctx.moveTo(-17, top + 7); ctx.quadraticCurveTo(-4, top - 26, 25, top - 10);
+    ctx.quadraticCurveTo(8, top - 8, 15, top + 8); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = GLOW; dot(ctx, 27, top - 9, 5);
+    ctx.restore();
+    if (o.calm > 0.6) {                                             // 쿨쿨
+      ctx.fillStyle = PAPER; ctx.textAlign = 'center';
+      for (let k = 0; k < 3; k++) {
+        const ph = ((o.frame + k * 40) % 120) / 120;
+        ctx.globalAlpha = (1 - ph) * 0.9; ctx.font = `${10 + k * 3}px sans-serif`;
+        ctx.fillText('z', 30 + ph * 14 + k * 4, -56 - ph * 34);
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  /** 날아올라 문 위에 앉는 문지기 공통: calm만큼 떠오르고, 떠오르는 동안 날갯짓 값을 돌려준다. */
+  function lift(ctx, o) {
+    const moving = o.calm > 0.02 && o.calm < 0.98;
+    ctx.translate(0, -o.calm * FLY + (moving ? Math.sin(o.frame * 0.6) * 2 : 0));
+    return moving ? Math.sin(o.frame * 0.7) : 0;
+  }
+
+  function meari(ctx, o) {
+    if (o.calm < 0.5) shadow(ctx, 24, 0.3 * (1 - o.calm * 2));
+    const flap = lift(ctx, o), bob = o.sing ? Math.sin(o.frame * 0.35) * 1.6 : Math.sin(o.frame * 0.06) * 0.8;
+    ctx.scale(-1, 1);                                                // 걸어오는 쪽(왼쪽)을 본다
+    ctx.translate(0, bob);
+    ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-6, -6); ctx.lineTo(-6, 0); ctx.moveTo(6, -6); ctx.lineTo(6, 0); ctx.stroke();
+    ctx.fillStyle = '#4f9fd0';
+    ctx.beginPath(); ctx.moveTo(-18, -24); ctx.lineTo(-40, -34); ctx.lineTo(-36, -18); ctx.closePath(); ctx.fill();   // 꼬리
+    ctx.beginPath(); ctx.moveTo(-3, -50); ctx.lineTo(-10, -64); ctx.lineTo(3, -54); ctx.lineTo(4, -66); ctx.lineTo(10, -50); ctx.closePath(); ctx.fill();   // 볏
+    ctx.fillStyle = '#7cc6f4'; dot(ctx, 0, -28, 24);
+    ctx.fillStyle = '#d8eefb'; oval(ctx, 5, -20, 14, 12);
+    ctx.fillStyle = '#4f9fd0'; oval(ctx, -9, -27 - flap * 5, 12, 8 + Math.abs(flap) * 3, -0.35 + flap * 0.5);         // 날개
+    ctx.fillStyle = PAPER; dot(ctx, 10, -37, 4.6);
+    ctx.fillStyle = INK; dot(ctx, 11, -37, 2.6);
+    ctx.fillStyle = GLOW;                                            // 부리(노래할 때 벌어진다)
+    const open = o.sing ? 5 + Math.sin(o.frame * 0.5) * 2 : 0;
+    ctx.beginPath(); ctx.moveTo(21, -34); ctx.lineTo(34, -31 - open); ctx.lineTo(22, -28); ctx.closePath(); ctx.fill();
+    if (open) { ctx.fillStyle = '#e5c56b'; ctx.beginPath(); ctx.moveTo(21, -29); ctx.lineTo(32, -26 + open * 0.6); ctx.lineTo(21, -25); ctx.closePath(); ctx.fill(); }
+  }
+
+  function bueong(ctx, o) {
+    if (o.calm < 0.5) shadow(ctx, 26, 0.3 * (1 - o.calm * 2));
+    const flap = lift(ctx, o), tilt = Math.sin(o.frame * 0.03) * 0.04;
+    ctx.rotate(tilt);
+    ctx.fillStyle = '#a8824f';                                       // 귀깃, 날개
+    for (const sx of [-1, 1]) {
+      ctx.beginPath(); ctx.moveTo(sx * 21, -54); ctx.lineTo(sx * 27, -74); ctx.lineTo(sx * 9, -60); ctx.closePath(); ctx.fill();
+      oval(ctx, sx * 25, -26 - flap * 6, 7 + Math.abs(flap) * 5, 17, sx * (0.15 + flap * 0.5));
+    }
+    ctx.fillStyle = '#c9a26b';
+    ctx.beginPath(); ctx.moveTo(-24, 0); ctx.bezierCurveTo(-31, -30, -25, -62, 0, -62); ctx.bezierCurveTo(25, -62, 31, -30, 24, 0); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = PAPER; oval(ctx, 0, -19, 15, 18);
+    ctx.strokeStyle = 'rgba(15,27,37,.28)'; ctx.lineWidth = 1.5; ctx.lineCap = 'round';
+    for (const [x, y] of [[-6, -22], [6, -22], [0, -13]]) { ctx.beginPath(); ctx.moveTo(x - 3, y - 2); ctx.lineTo(x, y + 1); ctx.lineTo(x + 3, y - 2); ctx.stroke(); }
+    for (const sx of [-1, 1]) {                                      // 눈과 안경
+      ctx.fillStyle = PAPER; dot(ctx, sx * 11, -41, 10.5);
+      if (o.calm > 0.5) {
+        ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.moveTo(sx * 11 - 5, -40); ctx.quadraticCurveTo(sx * 11, -46, sx * 11 + 5, -40); ctx.stroke();
+      } else { ctx.fillStyle = INK; dot(ctx, sx * 11 - 2, -40, 4.4); }
+      ctx.strokeStyle = INK; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.arc(sx * 11, -41, 12, 0, 7); ctx.stroke();
+    }
+    ctx.fillStyle = GLOW; ctx.beginPath(); ctx.moveTo(-4, -33); ctx.lineTo(4, -33); ctx.lineTo(0, -26); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = INK;                                             // 학사모
+    ctx.beginPath(); ctx.moveTo(-19, -64); ctx.lineTo(0, -72); ctx.lineTo(19, -64); ctx.lineTo(0, -57); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = GLOW; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(11, -63); ctx.lineTo(15, -52); ctx.stroke();
+  }
+
+  function mukjik(ctx, o) {
+    shadow(ctx, 38, 0.3);
+    ctx.beginPath(); ctx.rect(-60, -140, 120, 140); ctx.clip();      // 땅 밑으로 꺼지는 부분은 가린다
+    ctx.translate(0, o.calm * 44 + Math.abs(Math.sin(o.frame * 0.02)) * (1 - o.calm) * -1.2);
+    const body = () => {
+      ctx.beginPath(); ctx.moveTo(-34, 0); ctx.lineTo(-36, -40); ctx.quadraticCurveTo(-34, -60, -14, -62);
+      ctx.lineTo(16, -64); ctx.quadraticCurveTo(36, -60, 36, -38); ctx.lineTo(34, 0); ctx.closePath();
+    };
+    ctx.fillStyle = '#7f9aa3'; body(); ctx.fill();
+    ctx.save(); body(); ctx.clip();
+    ctx.fillStyle = '#5d7781'; ctx.fillRect(-40, -15, 80, 16);
+    ctx.fillStyle = 'rgba(244,236,217,.12)'; ctx.fillRect(-40, -66, 80, 9);
+    ctx.restore();
+    ctx.fillStyle = '#84dcc0';                                       // 머리의 이끼
+    for (const [x, r] of [[-18, 8], [-4, 10], [12, 8], [24, 6]]) dot(ctx, x, -63, r);
+    ctx.fillStyle = '#7f9aa3'; ctx.fillRect(-30, -62, 60, 6);
+    ctx.strokeStyle = 'rgba(15,27,37,.25)'; ctx.lineWidth = 1.5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-26, -22); ctx.lineTo(-18, -27); ctx.lineTo(-20, -18); ctx.moveTo(24, -46); ctx.lineTo(18, -41); ctx.stroke();
+    ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
+    if (o.calm > 0.5) {
+      for (const sx of [-1, 1]) { ctx.beginPath(); ctx.moveTo(sx * 13 - 5, -37); ctx.quadraticCurveTo(sx * 13, -42, sx * 13 + 5, -37); ctx.stroke(); }
+    } else {
+      ctx.fillStyle = INK; dot(ctx, -13, -37, 3.2); dot(ctx, 13, -37, 3.2);
+      ctx.beginPath(); ctx.moveTo(-19, -45); ctx.lineTo(-8, -43); ctx.moveTo(19, -45); ctx.lineTo(8, -43); ctx.stroke();   // 무뚝뚝한 눈썹
+    }
+    ctx.beginPath(); ctx.moveTo(-6, -26); ctx.lineTo(6, -26); ctx.stroke();
+  }
+
+  const KINDS = { kkubeok, meari, bueong, mukjik };
+
+  /** 문지기 하나를 그린다. 모르는 kind는 조용히 지나간다. */
+  function draw(ctx, o) {
+    const fn = KINDS[o.kind];
+    if (!fn) return false;
+    ctx.save();
+    ctx.translate(o.x, o.y);
+    if (o.mini) ctx.scale(MINI, MINI);
+    fn(ctx, o);
+    ctx.restore();
+    return true;
+  }
+  /** 머리 꼭대기 높이(px, 발바닥에서 위로). 예: top({ kind: 'mukjik' }) → 66 */
+  const top = (o) => (HEIGHT[o.kind] || 64) * (o.mini ? MINI : 1);
+
+  return { draw, top, eyeSpots, NAME, KINDS: Object.keys(KINDS) };
+})();
+if (typeof module !== 'undefined') module.exports = Guard;
+</script>
+
 <script>
 /* 화면·조작·실시간 연결. 게임 규칙은 위 Core에만 있고, 여기서는 Core의 state를 읽어 그리기만 한다. */
 (() => {
@@ -1352,6 +2108,7 @@ if (typeof module !== 'undefined') module.exports = Sound;
   const COL = { h: '#eaa83f', l: '#f0706b' }, COL2 = { h: '#c98a2b', l: '#f7aaa5' };
   const LINK_COL = ['#84dcc0', '#b9a7f5', '#7cc6f4', '#f4a3cf', '#cfe57a', '#e9eef2'];
   const INK = '#0f1b25', PAPER = '#f4ecd9', GLOW = '#ffe7a3';
+  const MAX_KEY = 'mungchi-narae:max';   // 가 본 가장 높은 스테이지(스테이지 고르기에 쓴다)
   const SAVE_KEY = 'mungchi-narae:v4', OLD_KEYS = ['mungchi-narae:v3', 'mungchi-narae:v2', 'mungchi-narae:v1'], DATA_VER = 4;
   const ROOM_CHARS = 'abcdefghjkmnpqrstuvwxyz23456789';
   const BODY_FONT = '"Gowun Dodum","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
@@ -1366,13 +2123,20 @@ if (typeof module !== 'undefined') module.exports = Sound;
     seen: new Set(),            // 내 화면에 안 보이지만 밟아 본 땅(흐릿하게 표시)
     cam: { x: 0, y: 0 }, view: { w: 352, h: 336, s: 1, inset: 0, dpr: 1 },
     clearAt: 0, fx: [], bannerOff: 0, uiTick: 0,
+    max: 0,                     // 가 본 가장 높은 스테이지
+    heard: new Set(),           // 쳐 본 음 블록(음높이를 표시해 준다)
+    flash: new Map(),           // 방금 친 블록 → 반짝임이 끝나는 프레임
+    noteSeen: { h: 0, l: 0 },   // 짝꿍이 친 음을 어디까지 들었나
+    calm: [], calmOf: null,     // 문지기가 비켜난 정도(0~1), 그 값이 어느 state의 것인지
+    hintNo: 0,                  // 이 스테이지에서 다음에 보여 줄 힌트
+    bubbles: [],                // 이번 프레임에 그린 문지기 말풍선 자리
     // room = 접속자끼리 상태를 나누는 통로(Claude 안: Claude의 접속자 공유 / 밖: 공개 중계 서버). kind로 구분
     net: { room: null, kind: '', code: '', state: 'off', me: null, partner: { h: null, l: null }, others: 0, last: '' },
   };
 
   // ── 저장(이 브라우저에만 남는 편의 기능. 없어도 게임은 된다) ──
   function save() {
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify(G.prog)); } catch (e) { /* 저장 불가 환경 */ }
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(G.prog)); localStorage.setItem(MAX_KEY, String(G.max)); } catch (e) { /* 저장 불가 환경 */ }
   }
   function load() {
     try {
@@ -1388,7 +2152,9 @@ if (typeof module !== 'undefined') module.exports = Sound;
           }
         }
       }
-      if (ended()) G.prog = { lv: 0, ls: G.prog.ls + 1 };   // 다 깬 뒤 다시 열면 처음부터
+      const max = parseInt(localStorage.getItem(MAX_KEY) || '0', 10);
+      if (max >= 0) G.max = Math.min(max, LEVELS.length - 1);
+      if (ended()) { G.max = LEVELS.length - 1; G.prog = { lv: 0, ls: G.prog.ls + 1 }; }   // 다 깬 뒤 다시 열면 처음부터
     } catch (e) { /* 손상된 값은 무시 */ }
   }
 
@@ -1399,10 +2165,13 @@ if (typeof module !== 'undefined') module.exports = Sound;
     if (!ended() && G.loadedKey !== key) {
       G.st = Core.newState(lv, G.prog.ls);
       G.clearAt = 0; G.fx.length = 0; G.seen = new Set();
+      G.heard = new Set(); G.flash = new Map(); G.noteSeen = { h: 0, l: 0 }; G.hintNo = 0;
+      $('hint').hidden = true;
       snapCam();
       if (!ended()) banner(`${lv + 1} / ${LEVELS.length}`, LEVELS[lv].name, 150);
     }
     G.loadedKey = key;
+    if (Math.min(G.prog.lv, LEVELS.length - 1) > G.max) { G.max = Math.min(G.prog.lv, LEVELS.length - 1); save(); }
     $('ending').hidden = !ended();
     $('hudNo').textContent = `${lv + 1} / ${LEVELS.length}`;
     $('hudName').textContent = LEVELS[lv].name;
@@ -1527,6 +2296,9 @@ if (typeof module !== 'undefined') module.exports = Sound;
     const ev = Core.step(G.st, inputs, G.ctl);
     for (const e of ev) onEvent(e);
     hearSwitches(ev);
+    hearPartner();
+    watchGuards();
+    singTunes();
     remember();
     if (G.st.cleared && !G.clearAt) G.clearAt = G.st.frame + 110;
     if (G.clearAt && G.st.frame >= G.clearAt && !ended()) setProg(G.st.lv + 1);
@@ -1541,6 +2313,73 @@ if (typeof module !== 'undefined') module.exports = Sound;
     const key = G.st.sw.map((v) => (v ? 1 : 0)).join('');
     if (G.swOf === G.st && key !== G.swKey && !ev.some((e) => e.startsWith('sw:'))) Sound.play('sw', 0.7);
     G.swOf = G.st; G.swKey = key;
+  }
+
+  // ── 노래 퍼즐의 소리 ──
+  /** 음 블록 수에 따라 쓰는 음(건반 번호). 낮은 음부터. */
+  const SCALE = { 2: [72, 79], 3: [72, 76, 79], 4: [72, 76, 79, 84], 5: [72, 74, 76, 79, 81], 6: [72, 74, 76, 79, 81, 84] };
+  /** 연결 li의 노래에서 k번째 음 블록이 내는 음. */
+  function toneOf(li, k) {
+    const n = LEVELS[G.st.lv].links[li].seq.length;
+    return (SCALE[n] || SCALE[6])[G.st.pitch[li][k]] || 76;
+  }
+  /** 음 블록 si가 울린다: 소리, 반짝임, 떠오르는 음표. 한 번 쳐 본 블록은 음높이를 기억해 표시한다. */
+  function playNote(si, vol) {
+    const sw = LEVELS[G.st.lv].switches[si];
+    if (!sw || sw.kind !== 'note') return;
+    Sound.play('tone' + toneOf(sw.link, sw.k), vol);
+    G.flash.set(si, G.st.frame + 18); G.heard.add(si);
+    G.fx.push({ glyph: '♪', color: GLOW, x: sw.tx * T + T / 2 + 10, y: sw.ty * T - 6, vy: -34, life: 46, max: 46 });
+  }
+  /** 짝꿍이 친 음은 내 기기에서 사건이 생기지 않는다. 번호가 바뀐 것을 보고 소리를 낸다. */
+  function hearPartner() {
+    for (const r of ROLES) {
+      const nt = G.st.note[r];
+      if (G.ctl[r] === 'remote' && nt.n !== G.noteSeen[r]) playNote(nt.i, 0.85);
+      G.noteSeen[r] = nt.n;
+    }
+  }
+  /**
+   * 문지기 b의 노래 가운데 지금 내 귀에 들리는 곡과 박자. 듣는 사람 = 그 곡의 음 블록 주인이 아닌 쪽.
+   * @returns {{li:number, k:number}|null} k = 지금 부르는 음의 순서(쉬는 박이면 -1)
+   */
+  function singInfo(b, me) {
+    const lv = LEVELS[G.st.lv];
+    if (!me || !b.tunes.length) return null;
+    const li = b.tunes.find((t) => lv.links[t].owner !== me && G.st.seq[t] < lv.links[t].len);
+    if (li == null) return null;
+    const len = lv.links[li].len, period = len * NOTE_GAP + 110, ph = G.st.frame % period, k = Math.floor(ph / NOTE_GAP);
+    return { li, k: k < len && ph % NOTE_GAP < NOTE_GAP - 6 ? k : -1, start: k < len && ph % NOTE_GAP === 0 };
+  }
+  const NOTE_GAP = 28;   // 노래의 음 사이 간격(프레임)
+  const nearGuard = (b, c) => Math.abs(c.x + c.w / 2 - b.x) < 13 * T;
+  /** 메아리의 노래: 듣는 사람 기기에서만, 문지기 가까이 있을 때 소리가 난다. */
+  function singTunes() {
+    if (!G.role || ended() || !$('lobby').hidden) return;
+    const me = eyes(), c = G.st.chars[focusRole()];
+    for (const b of LEVELS[G.st.lv].bosses) {
+      const s = singInfo(b, me);
+      if (s && s.start && nearGuard(b, c)) Sound.play('tone' + toneOf(s.li, G.st.tunes[s.li][s.k]), 0.9);
+    }
+  }
+  const CALM_SAY = { kkubeok: '꾸벅이가 잠들었어요', meari: '메아리가 길을 비켜 줬어요', bueong: '정답! 부엉 선생이 비켜 줬어요', mukjik: '묵직이가 길을 비켜 줬어요' };
+  /** 문지기가 비켜나는 순간(내가 풀었든 짝꿍이 풀었든)을 알아채 소리와 효과를 낸다. */
+  function watchGuards() {
+    const lv = LEVELS[G.st.lv], fresh = G.calmOf !== G.st;
+    if (fresh) { G.calmOf = G.st; G.calm = lv.bosses.map((b) => (G.st.links[b.gate] ? 1 : 0)); G.calmOn = lv.bosses.map((b) => G.st.links[b.gate]); }
+    lv.bosses.forEach((b, i) => {
+      const on = G.st.links[b.gate];
+      if (on && !G.calmOn[i] && !fresh) {
+        Sound.play(b.kind === 'kkubeok' ? 'sleep' : 'calm');
+        say(CALM_SAY[b.kind] || '길이 열렸어요', b.x, b.y - Guard.top(b) - 26);
+        for (let k = 0; k < 26; k++) {
+          const a = Math.random() * Math.PI * 2, v = 50 + Math.random() * 120;
+          puff(b.x, b.y - 40, Math.cos(a) * v, Math.sin(a) * v - 70, [GLOW, PAPER, '#84dcc0'][k % 3], 3, 50 + Math.random() * 30);
+        }
+      }
+      G.calmOn[i] = on;
+      G.calm[i] += ((on ? 1 : 0) - G.calm[i]) * 0.07;              // 날아오르거나 엎드리는 움직임은 천천히
+    });
   }
 
   /** 이 기기에서 움직이는 캐릭터가 밟은 '보이지 않는 땅'을 기억해 둔다. */
@@ -1559,15 +2398,29 @@ if (typeof module !== 'undefined') module.exports = Sound;
   }
 
   function onEvent(e) {
-    Sound.play(e);
     const [what, who] = e.split(':');
+    if (what === 'note') playNote(+who, 1); else Sound.play(e);
     const lv = LEVELS[G.st.lv], c = G.st.chars[who];
     if (what === 'land' && c) for (let i = 0; i < 5; i++) puff(c.x + c.w / 2, c.y + c.h, (i - 2) * 22, -20 - Math.random() * 30, 'rgba(244,236,217,.55)', 2.5, 22);
     if (what === 'heavy' && c) say('나래가 타고 있어 못 뛰어요', c.x + c.w / 2, c.y - 34);
     if (what === 'sw' || what === 'thunk') {
       const sw = lv.switches[+who], x = sw.tx * T + T / 2, y = sw.ty * T + T;
       if (what === 'sw') for (let i = 0; i < 8; i++) puff(x, y - T / 2, (i - 3.5) * 26, -60 - Math.random() * 40, GLOW, 3, 26);
-      else say(`${NAME[sw.owner]}만 켤 수 있어요`, x, y + 16);
+      else say(`${NAME[sw.owner]}만 ${sw.kind === 'toggle' ? '켤' : '칠'} 수 있어요`, x, y + 16);
+    }
+    if (what === 'bell') {
+      const sw = lv.switches[+who];
+      G.flash.set(+who, G.st.frame + 24);
+      for (let i = 0; i < 8; i++) puff(sw.tx * T + T / 2, sw.ty * T + T / 2, (i - 3.5) * 30, -70 - Math.random() * 40, GLOW, 3, 30);
+    }
+    if (what === 'tunemiss' || what === 'riddlemiss') {
+      const b = lv.bosses.find((g) => g.gate === +who || g.tunes.indexOf(+who) >= 0), f = G.st.chars[focusRole()];
+      const text = what === 'tunemiss' ? '앗, 처음부터 다시!' : '땡! 문제가 바뀌었어요';
+      say(text, b ? b.x : f.x, b ? b.y - Guard.top(b) - 26 : f.y - 30);
+    }
+    if (what === 'scalestep') {
+      const p = lv.plates[lv.links[+who].scale.plate];
+      for (let i = 0; i < 12; i++) puff(p.x + p.w / 2, p.y - 8, (i - 5.5) * 24, -80 - Math.random() * 50, GLOW, 3, 34);
     }
     if (what === 'clear') {
       const ex = lv.exit;
@@ -1587,7 +2440,7 @@ if (typeof module !== 'undefined') module.exports = Sound;
     for (let i = G.fx.length - 1; i >= 0; i--) {
       const p = G.fx[i];
       p.life--;
-      if (p.text) p.y += p.vy * DT;
+      if (p.text || p.glyph) p.y += p.vy * DT;
       else { p.vy += 380 * DT; p.x += p.vx * DT; p.y += p.vy * DT; }
       if (p.life <= 0) G.fx.splice(i, 1);
     }
@@ -1647,7 +2500,7 @@ if (typeof module !== 'undefined') module.exports = Sound;
     const lv = LEVELS[G.st.lv], c = G.st.chars[focusRole()], v = G.view;
     const W = lv.w * T, H = lv.h * T + v.inset, vh = v.h;
     let x = c.x + c.w / 2 - v.w / 2 + c.f * 20;
-    let y = c.y + c.h / 2 - (vh - v.inset) * 0.6;
+    let y = c.y + c.h / 2 - (vh - v.inset) * 0.68;
     x = v.w >= W ? (W - v.w) / 2 : Math.max(0, Math.min(W - v.w, x));
     y = vh >= H ? H - vh : Math.max(0, Math.min(H - vh, y));
     return { x, y };
@@ -1728,18 +2581,161 @@ if (typeof module !== 'undefined') module.exports = Sound;
     PIP_CACHE.set(lv, e);
     return e;
   }
-  function drawSwitch(sw, on, pips, links) {
-    const x = sw.tx * T, y = sw.ty * T;
-    pips.forEach((k, n) => {                                    // 점: 색 = 걸려 있는 다리, 채워짐 = 지금 놓여 있음
-      const px = x + T / 2 - (pips.length - 1) * 7 + n * 14, py = y + T + 9;
-      ctx.fillStyle = INK; dot(px, py, 6.5);
-      ctx.fillStyle = LINK_COL[k % LINK_COL.length]; dot(px, py, 5);
-      if (!links[k]) { ctx.fillStyle = INK; dot(px, py, 3); }
-    });
-    ctx.fillStyle = COL[sw.owner]; rr(x + 1, y + 1, T - 2, T - 2, 8); ctx.fill();
+  /** 머리로 치는 블록 하나. 종류: 켜고 끄는 스위치(추리 자물쇠용은 번호가 적힘), 음 블록, 종. */
+  function drawBlock(sw, si, st, pips, showPips) {
+    const x = sw.tx * T, y = sw.ty * T, lv = LEVELS[st.lv], cx = x + T / 2, cy = y + T / 2;
+    if (showPips) {
+      pips.forEach((k, n) => {                                  // 점: 색 = 걸려 있는 다리·눈, 채워짐 = 지금 놓여(떠) 있음
+        const px = cx - (pips.length - 1) * 7 + n * 14, py = y + T + 9;
+        ctx.fillStyle = INK; dot(px, py, 6.5);
+        ctx.fillStyle = LINK_COL[k % LINK_COL.length]; dot(px, py, 5);
+        if (!st.links[k]) { ctx.fillStyle = INK; dot(px, py, 3); }
+      });
+    }
+    const lit = (G.flash.get(si) || 0) > st.frame;
+    ctx.fillStyle = sw.owner === 'any' ? PAPER : COL[sw.owner]; rr(x + 1, y + 1, T - 2, T - 2, 8); ctx.fill();
     ctx.fillStyle = INK; rr(x + 5, y + 5, T - 10, T - 10, 5); ctx.fill();
-    if (on) { ctx.fillStyle = 'rgba(255,231,163,.35)'; dot(x + T / 2, y + T / 2, 10); }
-    ctx.fillStyle = on ? GLOW : '#31475a'; dot(x + T / 2, y + T / 2, 6);
+    if (sw.kind === 'note') {
+      if (lit) { ctx.fillStyle = 'rgba(255,231,163,.35)'; dot(cx, cy, 10); }
+      ctx.fillStyle = lit ? GLOW : '#8fa3b0';                   // 음표
+      dot(cx - 3, cy + 5, 3.4); ctx.fillRect(cx - 0.6, cy - 7, 2, 12);
+      ctx.beginPath(); ctx.moveTo(cx + 1.4, cy - 7); ctx.lineTo(cx + 7, cy - 4); ctx.lineTo(cx + 1.4, cy - 1.5); ctx.closePath(); ctx.fill();
+      const n = lv.links[sw.link].seq.length, rank = st.pitch[sw.link][sw.k];
+      for (let k = 0; k < n; k++) {                             // 음높이 사다리: 쳐 본 블록만 자기 칸이 켜진다
+        const on = G.heard.has(si) && k === rank;
+        ctx.fillStyle = on ? GLOW : 'rgba(244,236,217,.22)';
+        ctx.fillRect(cx - (on ? 9 : 5), y - 7 - k * 5, on ? 18 : 10, 3);
+      }
+    } else if (sw.kind === 'bell') {
+      if (lit) { ctx.fillStyle = 'rgba(255,231,163,.4)'; dot(cx, cy, 11); }
+      ctx.fillStyle = GLOW;
+      ctx.beginPath(); ctx.arc(cx, cy, 7, Math.PI, 0); ctx.lineTo(cx + 9, cy + 6); ctx.lineTo(cx - 9, cy + 6); ctx.closePath(); ctx.fill();
+      dot(cx, cy + 8.5, 2); ctx.fillRect(cx - 1, cy - 10, 2, 4);
+    } else {
+      const on = st.sw[si];
+      if (on) { ctx.fillStyle = 'rgba(255,231,163,.35)'; dot(cx, cy, 10); }
+      if (sw.k >= 0) {                                          // 추리 자물쇠의 번호 블록
+        ctx.fillStyle = on ? GLOW : '#31475a'; rr(x + 8, y + 8, T - 16, T - 16, 4); ctx.fill();
+        ctx.fillStyle = on ? INK : PAPER; ctx.font = `13px ${BODY_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(String(sw.k + 1), cx, cy + 1);
+      } else { ctx.fillStyle = on ? GLOW : '#31475a'; dot(cx, cy, 6); }
+    }
+  }
+
+  /** 저울 접시: 지금 올라선 무게가 숫자로 보인다. */
+  function drawPan(p, weight) {
+    const y = p.y + p.h, cxp = p.x + p.w / 2;
+    ctx.fillStyle = 'rgba(15,27,37,.35)'; ctx.fillRect(p.x - 2, y - 3, p.w + 6, 4);
+    ctx.fillStyle = '#7f9aa3';
+    ctx.beginPath(); ctx.moveTo(p.x - 7, y - 9); ctx.lineTo(p.x + p.w + 7, y - 9); ctx.lineTo(p.x + p.w - 3, y); ctx.lineTo(p.x + 3, y); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(244,236,217,.5)'; ctx.fillRect(p.x - 7, y - 9, p.w + 14, 2);
+    ctx.fillStyle = 'rgba(244,236,217,.16)'; rr(cxp - 31, y + 7, 62, 24, 12); ctx.fill();   // 숫자는 땅에 새겨 캐릭터를 가리지 않는다
+    ctx.fillStyle = INK; rr(cxp - 30, y + 8, 60, 22, 11); ctx.fill();
+    ctx.fillStyle = weight ? GLOW : '#8fa3b0'; ctx.font = `13px ${BODY_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(`지금 ${weight}`, cxp, y + 19.5);
+  }
+
+  // ── 문지기와 말풍선 ──
+  /** 말풍선에 넣을 줄들. 줄 = { t: 글자 } 또는 { w, h, draw(x, y) }(그림 줄, x = 가운데). 보는 사람(me)에 따라 다르다. */
+  function guardLines(lv, st, b, me) {
+    const out = [], text = (t) => out.push({ t });
+    if (st.links[b.gate]) {
+      text({ kkubeok: '쿨쿨… 살금살금 지나가요', meari: '짹! 잘 불렀어요', bueong: '정답! 지나가렴', mukjik: '좋아. 지나가' }[b.kind] || '지나가도 돼요');
+      return out;
+    }
+    if (b.kind === 'kkubeok') {
+      const n = b.eyes.length;
+      out.push({ w: n * 22, h: 22, draw(x, y) {
+        b.eyes.forEach((k, i) => {
+          const ex = x - (n - 1) * 11 + i * 22, ey = y + 11, color = LINK_COL[k % LINK_COL.length];
+          ctx.fillStyle = INK; dot(ex, ey, 8.5);
+          if (st.links[k]) { ctx.fillStyle = color; dot(ex, ey, 7); ctx.fillStyle = INK; dot(ex, ey, 2.6); }
+          else { ctx.strokeStyle = color; ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(ex - 5, ey - 1); ctx.quadraticCurveTo(ex, ey + 4, ex + 5, ey - 1); ctx.stroke(); }
+        });
+      } });
+      text('눈을 모두 감겨 주세요');
+    } else if (b.kind === 'meari') {
+      const sing = singInfo(b, me);
+      let listen = null, play = null;
+      for (const li of b.tunes) {
+        const lk = lv.links[li], len = lk.len, n = lk.seq.length;
+        if (st.seq[li] >= len) continue;
+        if (me && lk.owner === me) {                                // 내가 칠 노래: 가락은 안 보이고 맞춘 만큼만 켜진다
+          play = lk.owner;
+          out.push({ w: len * 16 + 26, h: 18, draw(x, y) {
+            const x0 = x - (len * 16 + 26) / 2;
+            ctx.fillStyle = COL[lk.owner]; rr(x0, y + 2, 14, 14, 4); ctx.fill();
+            for (let k = 0; k < len; k++) { ctx.fillStyle = k < st.seq[li] ? '#3f9c7d' : 'rgba(15,27,37,.22)'; dot(x0 + 30 + k * 16, y + 9, 5); }
+          } });
+        } else {                                                    // 내가 듣는 노래: 높낮이가 보인다
+          listen = lk.owner;
+          const step = n > 1 ? 26 / (n - 1) : 0;
+          out.push({ w: len * 22 + 26, h: 44, draw(x, y) {
+            const x0 = x - (len * 22 + 26) / 2;
+            ctx.fillStyle = COL[lk.owner]; rr(x0, y + 15, 14, 14, 4); ctx.fill();
+            ctx.strokeStyle = 'rgba(15,27,37,.16)'; ctx.lineWidth = 1;
+            for (let r = 0; r < n; r++) { ctx.beginPath(); ctx.moveTo(x0 + 20, y + 35 - r * step); ctx.lineTo(x0 + 26 + len * 22, y + 35 - r * step); ctx.stroke(); }
+            st.tunes[li].forEach((blk, k) => {
+              const nx = x0 + 34 + k * 22, ny = y + 35 - st.pitch[li][blk] * step, now = sing && sing.li === li && sing.k === k;
+              if (now) { ctx.fillStyle = GLOW; dot(nx, ny, 9); }
+              ctx.fillStyle = INK; dot(nx, ny, now ? 6 : 4.6);
+            });
+          } });
+        }
+      }
+      if (listen) text(`${NAME[listen]}에게 높낮이를 알려 주세요`);
+      else if (play) text(`노래는 ${NAME[other(play)]}에게만 들려요`);
+    } else if (b.kind === 'bueong') {
+      const cl = st.clues[b.gate], mine = !cl ? [] : me ? cl[me] : cl.h.concat(cl.l);
+      for (const c of mine) text(Core.clueText(c));
+      out.push({ t: me ? `나머지 단서는 ${NAME[other(me)]}에게 있어요` : '블록을 맞추고 종을 쳐요', dim: true });
+    } else if (b.kind === 'mukjik') {
+      const sc = lv.links[b.gate].scale, k = st.mono[b.gate], teller = k % 2 === 0 ? 'h' : 'l';
+      out.push({ w: sc.n * 18, h: 16, draw(x, y) {                  // 몇 번째인지
+        for (let i = 0; i < sc.n; i++) { ctx.fillStyle = i < k ? '#3f9c7d' : 'rgba(15,27,37,.22)'; dot(x - (sc.n - 1) * 9 + i * 18, y + 8, 5.5); }
+      } });
+      if (!me || me === teller) text(`저울에 딱 ${st.wants[b.gate][k]}만큼!`);
+      else text(`얼마인지는 ${NAME[teller]}에게만 말했어`);
+      const hold = st.hold[b.gate] / Core.HOLD;
+      out.push({ t: '맞는 무게로 잠깐 서 있어요', dim: true });
+      if (hold > 0) out.push({ w: 90, h: 8, draw(x, y) { ctx.fillStyle = 'rgba(15,27,37,.18)'; rr(x - 45, y + 1, 90, 6, 3); ctx.fill(); ctx.fillStyle = '#3f9c7d'; rr(x - 45, y + 1, 90 * Math.min(1, hold), 6, 3); ctx.fill(); } });
+    }
+    return out;
+  }
+  function drawGuards(lv, st, me, fc, cam, v) {
+    G.bubbles = [];                                                // 이번 프레임에 그린 말풍선 자리(쪽지가 피해 간다)
+    lv.bosses.forEach((b, i) => {
+      const calm = G.calmOf === st ? G.calm[i] || 0 : 0, sing = singInfo(b, me);
+      Guard.draw(ctx, {
+        kind: b.kind, mini: b.mini, x: b.x, y: b.y, frame: st.frame + i * 37, calm,
+        sing: !!sing && sing.k >= 0 && nearGuard(b, fc),
+        eyes: b.eyes.map((k) => ({ color: LINK_COL[k % LINK_COL.length], open: st.links[k] })),
+      });
+    });
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `13px ${BODY_FONT}`;
+    lv.bosses.forEach((b, i) => {                                  // 말풍선: 가까이 가면 보이고, 화면 밖으로 나가지 않게 붙잡아 둔다
+      const d = Math.abs(fc.x + fc.w / 2 - b.x), a = Math.max(0, Math.min(1, 1 - (d - 11 * T) / (3 * T)));
+      if (a <= 0) return;
+      const rowsOf = guardLines(lv, st, b, me), calm = G.calm[i] || 0;
+      const w = Math.max(...rowsOf.map((r) => (r.t ? ctx.measureText(r.t).width : r.w))) + 24;
+      const h = rowsOf.reduce((sum, r) => sum + (r.t ? 18 : r.h + 4), 0) + 14;
+      const flies = b.kind === 'meari' || b.kind === 'bueong';
+      const bx = Math.max(cam.x + w / 2 + 6, Math.min(cam.x + v.w - w / 2 - 6, b.x));
+      // 낮은 블록(문지기 발에서 3칸 위)과 그 위 표시를 가리지 않도록 그보다 위에, 화면 위쪽 글자판 아래에 둔다
+      const head = b.y - Guard.top(b) - (flies ? calm * 80 * (b.mini ? 0.64 : 1) : 0);
+      const by = Math.max(cam.y + 50 * v.dpr / v.s, Math.min(head - 14, b.y - 132) - h);
+      G.bubbles.push({ x: bx - w / 2, y: by, w, h });
+      ctx.globalAlpha = a;
+      ctx.fillStyle = 'rgba(15,27,37,.35)'; rr(bx - w / 2 + 2, by + 3, w, h, 10); ctx.fill();
+      ctx.fillStyle = PAPER; rr(bx - w / 2, by, w, h, 10); ctx.fill();
+      if (Math.abs(bx - b.x) < w / 2 - 14 && head - 6 > by + h) { ctx.beginPath(); ctx.moveTo(b.x - 7, by + h - 1); ctx.lineTo(b.x + 7, by + h - 1); ctx.lineTo(b.x, Math.min(head - 4, by + h + 14)); ctx.closePath(); ctx.fill(); }
+      let y = by + 7;
+      for (const r of rowsOf) {
+        if (r.t) { ctx.fillStyle = r.dim ? 'rgba(15,27,37,.6)' : INK; ctx.fillText(r.t, bx, y + 10); y += 18; }
+        else { r.draw(bx, y); y += r.h + 4; ctx.font = `13px ${BODY_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; }
+      }
+      ctx.globalAlpha = 1;
+    });
   }
 
   function drawWorld() {
@@ -1779,7 +2775,11 @@ if (typeof module !== 'undefined') module.exports = Sound;
         const i = y * lv.w + x;
         if (lv.fake[i]) { if (lv.fake[i] === eye) drawGround(lv, x, y, y > 0 && !looks(x, y - 1)); continue; }
         if (!lv.solid[i]) continue;
-        if (lv.swAt[i] >= 0) { drawSwitch(lv.switches[lv.swAt[i]], st.sw[lv.swAt[i]], pips[lv.swAt[i]], st.links); continue; }
+        if (lv.swAt[i] >= 0) {
+          const si = lv.swAt[i], sw = lv.switches[si];
+          drawBlock(sw, si, st, pips[si], lv.pips !== 'partner' || eye === 0 || (sw.owner === 'h' ? 1 : 2) !== eye);
+          continue;
+        }
         if (lv.sees[i]) {
           if (lv.sees[i] === eye) drawSecret(x, y, true, f);
           else if (eye === 0 || G.seen.has(i)) drawSecret(x, y, false, f);
@@ -1794,6 +2794,7 @@ if (typeof module !== 'undefined') module.exports = Sound;
     // 문·다리
     lv.links.forEach((lk, i) => {
       const color = LINK_COL[i % LINK_COL.length], open = st.linkV[i];
+      if (lk.kind === 'lamp' || lv.bosses.some((b) => b.gate === i)) return;   // 등불은 문지기가, 문지기의 문은 문지기 그림이 대신한다
       if (lk.kind === 'gate') {
         const tx = lk.tiles[0].x, ty0 = Math.min(...lk.tiles.map((t) => t.y)), span = lk.tiles.length * T;
         const hgt = Math.max(5, span * (1 - open));
@@ -1820,8 +2821,16 @@ if (typeof module !== 'undefined') module.exports = Sound;
     // 발판: 색 = 무엇을 움직이는지, 겨자색 테두리 = 뭉치만, 위의 둥근 표시에 가로줄 = 밟는 동안 그 색을 끈다
     const fxs = plateEffects(lv);
     lv.plates.forEach((p, i) => {
+      if (p.scale) { drawPan(p, st.weight[i]); return; }
       const down = st.plates[i], hgt = down ? 2 : 6, fx = fxs[i];
       const main = fx.find((e) => !e.off) || fx[0];
+      if (p.need > 1) {                                           // 무게 발판: 필요한 무게만큼 점, 올라선 만큼 켜진다
+        for (let k = 0; k < p.need; k++) {
+          const px = p.x + p.w / 2 - (p.need - 1) * 7 + k * 14, py = p.y - 12;
+          ctx.fillStyle = INK; dot(px, py, 6);
+          ctx.fillStyle = k < st.weight[i] ? GLOW : '#31475a'; dot(px, py, 4);
+        }
+      }
       if (p.who === 'h') { ctx.fillStyle = COL.h; ctx.fillRect(p.x - 3, p.y + p.h - hgt - 2, p.w + 6, hgt + 2); }
       ctx.fillStyle = main.color; ctx.fillRect(p.x, p.y + p.h - hgt, p.w, hgt);
       const cxp = p.x + p.w / 2;
@@ -1855,8 +2864,10 @@ if (typeof module !== 'undefined') module.exports = Sound;
       ctx.fillStyle = color; rr(lf.x + 1, y, lf.w - 2, 8, 3); ctx.fill();
     });
 
-    // 안내 쪽지(어떤 쪽지는 한쪽 화면에만 보인다. 조합 쪽지는 등불 줄로 답을 보여 준다)
     const fc = st.chars[focusRole()];
+    drawGuards(lv, st, me, fc, cam, v);
+
+    // 안내 쪽지(어떤 쪽지는 한쪽 화면에만 보인다. 조합 쪽지는 등불 줄로 답을 보여 준다)
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `13px ${BODY_FONT}`;
     for (const s of lv.signs) {
       if (s.for && me && s.for !== me) continue;
@@ -1867,19 +2878,23 @@ if (typeof module !== 'undefined') module.exports = Sound;
       const lampH = lamps ? 26 : 0, lampW = lamps ? lamps.length * 24 + 8 : 0;
       const w = Math.max(lampW, ...lines.map((t) => ctx.measureText(t).width)) + 22, h = lines.length * 18 + 12 + lampH;
       const sx = Math.max(cam.x + w / 2 + 6, Math.min(cam.x + v.w - w / 2 - 6, s.x));
+      let sy = s.y;                                                 // 문지기 말풍선과 겹치면 그 위로 비켜 준다
+      for (const bb of G.bubbles) {
+        if (sx - w / 2 < bb.x + bb.w && sx + w / 2 > bb.x && sy < bb.y + bb.h && sy + h > bb.y) sy = bb.y - h - 6;
+      }
       ctx.globalAlpha = a;
-      ctx.fillStyle = 'rgba(15,27,37,.35)'; rr(sx - w / 2 + 2, s.y + 3, w, h, 9); ctx.fill();
-      ctx.fillStyle = PAPER; rr(sx - w / 2, s.y, w, h, 9); ctx.fill();
+      ctx.fillStyle = 'rgba(15,27,37,.35)'; rr(sx - w / 2 + 2, sy + 3, w, h, 9); ctx.fill();
+      ctx.fillStyle = PAPER; rr(sx - w / 2, sy, w, h, 9); ctx.fill();
       if (lamps) {
         lamps.forEach((k, n) => {
-          const lx = sx - (lamps.length - 1) * 12 + n * 24, ly = s.y + 17;
+          const lx = sx - (lamps.length - 1) * 12 + n * 24, ly = sy + 17;
           const owner = lv.switches[lv.links[s.code].code[k] - P].owner;
           ctx.fillStyle = COL[owner]; rr(lx - 10, ly - 10, 20, 20, 6); ctx.fill();
           ctx.fillStyle = INK; rr(lx - 7, ly - 7, 14, 14, 4); ctx.fill();
           ctx.fillStyle = st.codes[s.code][k] ? GLOW : '#31475a'; dot(lx, ly, 4.5);
         });
       }
-      ctx.fillStyle = INK; lines.forEach((t, k) => ctx.fillText(t, sx, s.y + lampH + 15 + k * 18));
+      ctx.fillStyle = INK; lines.forEach((t, k) => ctx.fillText(t, sx, sy + lampH + 15 + k * 18));
       ctx.globalAlpha = 1;
     }
 
@@ -1890,7 +2905,8 @@ if (typeof module !== 'undefined') module.exports = Sound;
     // 효과
     for (const p of G.fx) {
       ctx.globalAlpha = Math.min(1, p.life / (p.max * 0.5));
-      if (p.text) {
+      if (p.glyph) { ctx.font = `18px ${BODY_FONT}`; ctx.fillStyle = p.color; ctx.fillText(p.glyph, p.x, p.y); }
+      else if (p.text) {
         ctx.font = `12px ${BODY_FONT}`; const w = ctx.measureText(p.text).width + 16;
         ctx.fillStyle = INK; rr(p.x - w / 2, p.y - 11, w, 22, 11); ctx.fill();
         ctx.fillStyle = PAPER; ctx.fillText(p.text, p.x, p.y);
@@ -2029,6 +3045,12 @@ if (typeof module !== 'undefined') module.exports = Sound;
     bm.addEventListener('click', () => { menu.hidden = !menu.hidden; bm.setAttribute('aria-expanded', String(!menu.hidden)); });
     cv.addEventListener('pointerdown', close);
     $('mSpawn').addEventListener('click', () => { if (G.role) Core.toSpawn(G.st, focusRole()); snapCam(); close(); });
+    $('mHint').addEventListener('click', () => { showHint(); close(); });
+    $('mRetry').addEventListener('click', () => { if (!ended()) setProg(G.st.lv); close(); });
+    $('mStages').addEventListener('click', () => { openStages(); close(); });
+    $('hintMore').addEventListener('click', showHint);
+    $('hintClose').addEventListener('click', () => { $('hint').hidden = true; });
+    $('stClose').addEventListener('click', () => { $('stages').hidden = true; });
     $('mRole').addEventListener('click', () => { dropRole(''); refreshUi(); close(); });
     $('mReset').addEventListener('click', () => { setProg(0); close(); });
     const showSound = () => {
@@ -2054,6 +3076,32 @@ if (typeof module !== 'undefined') module.exports = Sound;
     });
   }
 
+  /** 힌트를 한 줄씩 보여 준다. 부를 때마다 다음 힌트로 넘어가고, 마지막 힌트에서 멈춘다. */
+  function showHint() {
+    const hints = LEVELS[G.st.lv].hints, i = Math.min(G.hintNo, hints.length - 1);
+    $('hintNo').textContent = hints.length ? `힌트 ${i + 1} / ${hints.length}` : '힌트';
+    $('hintText').textContent = hints.length ? hints[i] : '표지판을 천천히 읽어 보세요.';
+    $('hintMore').hidden = i >= hints.length - 1;
+    $('hint').hidden = false;
+    G.hintNo = Math.min(hints.length - 1, i + 1);
+    Sound.play('hint');
+  }
+  /** 스테이지 고르기: 가 본 곳까지만 누를 수 있다. 고르면 짝꿍도 함께 옮겨 간다(진행도 맞추기). */
+  function openStages() {
+    const grid = $('stGrid');
+    grid.textContent = '';
+    LEVELS.forEach((lv, i) => {
+      const b = document.createElement('button');
+      b.textContent = String(i + 1);
+      b.setAttribute('aria-label', `${i + 1}스테이지 ${lv.name}`);
+      b.disabled = i > G.max;
+      if (i === G.st.lv && !ended()) b.setAttribute('aria-current', 'true');
+      b.addEventListener('click', () => { $('stages').hidden = true; setProg(i); });
+      grid.appendChild(b);
+    });
+    $('stages').hidden = false;
+  }
+
   // ── 시작 ──
   function start(kept) {
     load();
@@ -2070,7 +3118,9 @@ if (typeof module !== 'undefined') module.exports = Sound;
     initNet();
     refreshUi();
     if (document.fonts && document.fonts.load) {
-      const txt = LEVELS.map((l) => l.signs.map((s) => s.text).join('')).join('') + '나래가 타고 있어 못 뛰어요 뭉치만 켤 수 있어요';
+      const txt = LEVELS.map((l) => l.signs.map((s) => s.text).join('')).join('') + '나래가 타고 있어 못 뛰어요 뭉치만 켤 칠 수 있어요'
+        + Object.values(CALM_SAY).join('') + '①②③④⑤⑥번은 켠다 끈다 같다 다르다 켜는 블록은 모두 개 것 중 맨 앞 뒤 블록끼리는 이웃하지 않는다 나머지 단서는 에게 있어요'
+        + '지금 0123456789 저울에 딱 만큼! 얼마인지는 말했어 노래는 들려요 높낮이를 알려 주세요 눈을 모두 감겨 쿨쿨 살금살금 지나가요 짹 잘 불렀어요 정답 지나가렴 좋아 앗 처음부터 다시 땡 문제가 바뀌었어요 ♪';
       document.fonts.load(`13px "Gowun Dodum"`, txt).catch(() => {});
     }
     let last = performance.now(), acc = 0;

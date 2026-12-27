@@ -25,6 +25,11 @@ const Sound = (() => {
     { w: 'sine', f: [hz(m), hz(m)], t: i * gap, d, v },
     { w: 'triangle', f: [hz(m + 12), hz(m + 12)], t: i * gap, d: d * 0.45, v: v * 0.25 },
   ]);
+  /** 오르골 같은 한 음. 노래 퍼즐의 음 블록과 메아리의 노래에 쓴다. */
+  const bell = (m) => [
+    { w: 'sine', f: [hz(m), hz(m)], d: 0.42, v: 0.22 },
+    { w: 'triangle', f: [hz(m + 12), hz(m + 12)], d: 0.14, v: 0.06 },
+  ];
   const SFX = {
     // 폰의 작은 스피커는 300Hz 아래를 거의 내지 못한다. 묵직한 소리도 그 위에서 들리게 잡았다
     'jump:h': [{ w: 'triangle', f: [300, 470], d: 0.15, v: 0.26 }],                       // 뭉치: 묵직하게 '붕'
@@ -40,6 +45,17 @@ const Sound = (() => {
     clear: chime([72, 76, 79, 84, 88], 0.085, 0.55, 0.16),
     pick: chime([77, 84], 0.07, 0.3, 0.14),
     swap: [{ w: 'sine', f: [700, 780], d: 0.06, v: 0.1 }],
+    // ── 6스테이지부터: 문지기 퍼즐 ──
+    note: bell(76),                                                                       // 음 블록(음높이를 모를 때의 기본 소리)
+    tone72: bell(72), tone74: bell(74), tone76: bell(76), tone79: bell(79), tone81: bell(81), tone84: bell(84),   // 노래의 음들(도 레 미 솔 라 도)
+    tunestep: [{ w: 'sine', f: [hz(96), hz(96)], d: 0.05, v: 0.05 }],
+    tunemiss: [{ w: 'triangle', f: [hz(70), hz(70)], d: 0.12, v: 0.14 }, { w: 'triangle', f: [hz(65), hz(65)], t: 0.11, d: 0.2, v: 0.14 }],
+    bell: [{ w: 'sine', f: [hz(88), hz(88)], d: 0.5, v: 0.2 }, { w: 'sine', f: [hz(95), hz(95)], d: 0.3, v: 0.08 }, { w: 'triangle', f: [hz(100), hz(100)], d: 0.08, v: 0.06 }],
+    riddlemiss: [{ w: 'sine', f: [hz(67), hz(66)], d: 0.16, v: 0.2 }, { w: 'sine', f: [hz(62), hz(60)], t: 0.2, d: 0.28, v: 0.2 }],   // 부엉
+    scalestep: chime([79, 86], 0.09, 0.3, 0.15),
+    calm: chime([76, 79, 84, 88, 91], 0.1, 0.5, 0.13),                                    // 문지기가 비켜 줌
+    sleep: chime([84, 79, 76, 72], 0.16, 0.45, 0.12),                                     // 꾸벅이가 잠듦(자장가처럼 내려감)
+    hint: [{ n: true, lp: 2400, d: 0.06, v: 0.1 }, { w: 'sine', f: [hz(84), hz(86)], t: 0.04, d: 0.12, v: 0.08 }],
   };
 
   /** 게임 사건 이름('jump:l', 'sw:2', 'on:a', 'clear')에 맞는 효과음 이름. 없으면 null. 예: sfxName('sw:2') → 'sw' */

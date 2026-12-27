@@ -4,8 +4,9 @@
 import pathlib
 here = pathlib.Path(__file__).parent
 out = (here / "src/ui/index.src.html").read_text()
-PARTS = (("/*__CORE__*/", "src/core/core.js"), ("/*__CONFIG__*/", "src/config/config.js"),
-         ("/*__RELAY__*/", "src/io/relay.js"), ("/*__SOUND__*/", "src/io/sound.js"), ("/*__UI__*/", "src/ui/ui.js"))
+PARTS = (("/*__STAGES__*/", "src/core/stages.js"), ("/*__CORE__*/", "src/core/core.js"),
+         ("/*__CONFIG__*/", "src/config/config.js"), ("/*__RELAY__*/", "src/io/relay.js"),
+         ("/*__SOUND__*/", "src/io/sound.js"), ("/*__GUARD__*/", "src/ui/guard.js"), ("/*__UI__*/", "src/ui/ui.js"))
 for mark, name in PARTS:
     code = (here / name).read_text()
     assert "</script" not in code, name + " 안에 </script 가 있으면 안 됨"

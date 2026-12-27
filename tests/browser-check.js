@@ -66,7 +66,7 @@ async function goTo(page, role, targetX) {
 }
 
 (async () => {
-  const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+  const browser = await chromium.launch();
   const errors = [];
   const watch = (page, tag) => page.on('pageerror', (e) => errors.push(`${tag}: ${e.message}`));
   const phone = () => browser.newContext({ viewport: { width: 390, height: 760 }, deviceScaleFactor: 1, hasTouch: true });
