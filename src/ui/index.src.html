@@ -137,6 +137,8 @@ button:focus-visible{outline:3px solid var(--glow);outline-offset:3px}
 #invite b{font-family:var(--display);font-weight:400;font-size:20px;letter-spacing:.12em;color:var(--glow)}
 #copyLink{padding:8px 14px;border-radius:999px;background:var(--paper);color:var(--ink);font-size:14px}
 #lobby .how{font-size:13px;color:#c9d6d8;border-top:1px solid rgba(244,236,217,.22);padding-top:12px}
+#lobby .by,#ending .by{margin:0;font-size:13px;letter-spacing:.04em;color:var(--glow)}
+#lobby .by{margin-top:-8px}
 #ending h2{font-family:var(--display);font-weight:400;font-size:clamp(34px,10vw,48px);line-height:1.1;margin:0;color:var(--glow);text-wrap:balance}
 #ending p{margin:0;max-width:30em}
 #ending .go+.go{background:rgba(244,236,217,.18);color:var(--paper);box-shadow:none}
@@ -151,6 +153,7 @@ button:focus-visible{outline:3px solid var(--glow);outline-offset:3px}
 <section id="lobby" class="cover" aria-labelledby="ttl">
   <div class="card-wrap">
     <h1 id="ttl"><span class="m">뭉치</span><span class="w">와</span><span class="n">나래</span></h1>
+    <p class="by">만든이 : 김윤배</p>
     <p>혼자서는 못 지나가는 길을 둘이 발맞춰 건너는 협동 게임이에요. 각자 폰에서 캐릭터를 하나씩 고르세요. 두 화면이 서로 다르게 보일 때가 있으니, 보이는 것을 말로 알려 주세요.</p>
     <div class="picks">
       <button class="pick" id="pickH" data-role="h">
@@ -185,6 +188,7 @@ button:focus-visible{outline:3px solid var(--glow);outline-offset:3px}
     <p>꾸벅이, 메아리, 부엉 선생, 묵직이, 기우뚱이, 그림자, 그리고 밤까지. 둘이 말을 주고받으며 스무 스테이지를 모두 지났어요. 수고했어요!</p>
     <button class="go" id="again">처음부터 다시</button>
     <button class="go" id="endStages">스테이지 고르기</button>
+    <p class="by">만든이 : 김윤배</p>
   </div>
 </section>
 
