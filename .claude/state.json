@@ -1,27 +1,29 @@
 {
   "project": "뭉치와 나래 (2인 협동 퍼즐 점프 게임)",
   "completed": [
-    "src/core/core.js (규칙, 스테이지 5개)",
+    "src/core/stages.js (스테이지 20개 정의)",
+    "src/core/core.js (규칙: 기본 장치, 문지기 퍼즐, 상자·아이템·어둠, 구슬 미로판·그림자)",
     "src/io/relay.js (계정 없는 연결)",
+    "src/io/sound.js (효과음, 배경음악 24마디)",
+    "src/io/tilt.js (폰 기울이기 입력, 선택 조작)",
     "src/config/config.js",
-    "src/ui/ui.js",
-    "tests/core.test.js (44개)",
-    "tests/relay.test.js",
-    "src/io/sound.js (효과음 13종, 배경음악 24마디)",
-    "tests/sound.test.js (16개)",
-    "tests/sound-check.js (브라우저에서 소리 크기 측정)",
+    "src/ui/guard.js (문지기 7종), src/ui/props.js (소품), src/ui/ui.js",
+    "tests/core·world2·world3·world4·sound·tilt (158개)",
+    "tests/browser-check.js, tests/browser-world.js, tests/shots.js (브라우저 확인)",
     "docs/"
   ],
-  "current": "배경음악·효과음 추가 — 공개 주소와 Claude 쪽 반영",
+  "current": "6~20스테이지 추가 완료 — 공개 주소와 Claude 쪽 반영",
   "known_issues": [
-    "실제 공개 중계 서버(EMQX, HiveMQ, Eclipse)와의 연결은 확인하지 못함 — 작업 환경의 브라우저와 셸에서 이 서버들로 나가는 웹소켓이 막혀 있음. 로컬 중계 서버로만 확인",
+    "실제 공개 중계 서버(EMQX, HiveMQ, Eclipse)와의 연결은 확인하지 못함 — 작업 환경에서 이 서버들로 나가는 연결이 막혀 있음. 로컬 중계 서버로만 확인",
     "실제 폰 두 대에서의 지연과 조작감은 확인하지 못함",
-    "공개 중계 서버는 서비스 보장이 없음",
-    "소리는 계산과 측정으로만 확인함(크기, 끊김, 음높이). 사람 귀로 듣기에 좋은지와 실제 폰에서의 소리는 확인하지 못함"
+    "폰 기울이기는 센서 값을 흉내 낸 브라우저 테스트로만 확인함. 실제 폰(안드로이드 크롬, 아이폰 사파리)에서의 방향과 감도는 확인하지 못함. Claude 앱 안에서는 되지 않음",
+    "난이도와 재미는 자동 플레이로 '깰 수 있음'만 확인함. 사람이 해 봤을 때의 체감은 확인하지 못함",
+    "상자 퍼즐은 잘못 밀면 못 풀게 될 수 있음 — 메뉴의 '이 스테이지 다시 하기'로 되돌림",
+    "소리는 계산과 측정으로만 확인함"
   ],
   "next": [
-    "실제 폰 두 대로 연결과 소리 확인",
-    "스테이지 추가"
+    "실제 폰 두 대로 6~20스테이지를 해 보고 난이도 조절",
+    "실제 폰에서 기울이기 방향·감도 확인"
   ],
   "tokens_used": null
 }

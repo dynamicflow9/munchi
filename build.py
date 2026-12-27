@@ -6,7 +6,7 @@ here = pathlib.Path(__file__).parent
 out = (here / "src/ui/index.src.html").read_text()
 PARTS = (("/*__STAGES__*/", "src/core/stages.js"), ("/*__CORE__*/", "src/core/core.js"),
          ("/*__CONFIG__*/", "src/config/config.js"), ("/*__RELAY__*/", "src/io/relay.js"),
-         ("/*__SOUND__*/", "src/io/sound.js"), ("/*__GUARD__*/", "src/ui/guard.js"),
+         ("/*__SOUND__*/", "src/io/sound.js"), ("/*__TILT__*/", "src/io/tilt.js"), ("/*__GUARD__*/", "src/ui/guard.js"),
          ("/*__PROPS__*/", "src/ui/props.js"), ("/*__UI__*/", "src/ui/ui.js"))
 for mark, name in PARTS:
     code = (here / name).read_text()

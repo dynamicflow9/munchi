@@ -121,9 +121,11 @@ const Core = (() => {
       }
       const c = swCells[id];
       swAt[c.y * w + c.x] = i;
-      // kind: toggle(켜고 끔) | note(음 블록) | bell(답을 내는 종).  link/k = 딸린 연결과 그 안에서 몇 번째인지
-      return { id, owner: o.owner, kind, link: -1, k: -1, tx: c.x, ty: c.y };
+      // kind: toggle(켜고 끔) | note(음 블록) | bell(답을 내는 종) | tl·tr·tu·td·tz(유리관을 왼쪽·오른쪽·위·아래로 기울이기, 처음으로)
+      // link/k = 딸린 연결과 그 안에서 몇 번째인지, tube = 딸린 유리관
+      return { id, owner: o.owner, kind, link: -1, k: -1, tube: -1, tx: c.x, ty: c.y };
     });
+    const tubeIds = (def.tubes || []).map((t) => t.id);
 
     // 신호 번호: 발판 0..P-1, 그 뒤로 스위치
     const P = plates.length, used = new Set();
@@ -152,7 +154,10 @@ const Core = (() => {
         seq: d.seq ? sigIndex(d.seq, what) : null, len: d.len | 0, owner: null,
         dep: null, scale: null, latch: !!d.latch, clues: !!d.clues, bell: -1,
         key: !!d.key, pick: d.pick | 0,                            // 열쇠 자물쇠, 진짜 열쇠 고르기(열쇠 개수)
+        tube: d.tube ? tubeIds.indexOf(d.tube) : -1,               // 유리관의 구슬이 모두 컵에 들어가면 켜짐
+        scatter: d.scatter | 0, keep: !!d.keep,                    // 추리 단서를 쪽지 n장으로 흩어 놓음, 틀려도 문제를 바꾸지 않음
       };
+      if (d.tube && r.tube < 0) throw new Error(`${where}: ${what}의 유리관 '${d.tube}'가 없음`);
       if (d.allOn || d.allOff) r.dep = { ids: [...(d.allOn || d.allOff)].map((id) => linkOf(id, what)), want: !!d.allOn };
       if (d.scale) {
         const p = plateIds.indexOf(d.scale);
@@ -161,7 +166,7 @@ const Core = (() => {
         r.scale = { plate: p, n: d.wants || 3, pool: d.pool || [1, 2, 3] };
       }
       if (d.bell) r.bell = sigOf(d.bell, what) - P;
-      if (!r.on.length && !r.off.length && !r.code && !r.xor && !r.seq && !r.dep && !r.scale && !r.key && !r.pick) {
+      if (!r.on.length && !r.off.length && !r.code && !r.xor && !r.seq && !r.dep && !r.scale && !r.key && !r.pick && r.tube < 0) {
         throw new Error(`${where}: ${what}에 연결된 발판이 없음`);
       }
       return r;
@@ -192,10 +197,38 @@ const Core = (() => {
         if (!sw || sw.kind !== 'bell') throw new Error(`${where}: '${lk.id}'의 종이 종 블록이 아님`);
         sw.link = li;
       }
+      if (lk.scatter && !(lk.code && lk.clues)) throw new Error(`${where}: 흩어진 단서는 추리 자물쇠에만 쓸 수 있음`);
       if (lk.code && lk.clues) {
         if (lk.bell < 0) throw new Error(`${where}: 추리 자물쇠 '${lk.id}'에 종(bell)이 없음`);
         lk.code.forEach((sg, k) => { const sw = switches[sg - P]; sw.link = li; sw.k = k; });
       }
+    });
+    // 유리관: 위에서 내려다본 작은 구슬 미로판. 기울이면 구슬이 그쪽으로 막힐 때까지 구른다(o 구슬, U 구멍, # 벽)
+    const tubes = (def.tubes || []).map((d) => {
+      const tw = d.map[0].length, th = d.map.length, wall = new Uint8Array(tw * th), cups = [], orbs = [];
+      d.map.forEach((row, y) => {
+        if (row.length !== tw) throw new Error(`${where}: 유리관 '${d.id}'의 줄 길이가 다름`);
+        [...row].forEach((ch, x) => {
+          if (ch === '#') wall[y * tw + x] = 1;
+          else if (ch === 'o') orbs.push({ x, y });
+          else if (ch === 'U') cups.push({ x, y });
+          else if (ch !== '.') throw new Error(`${where}: 유리관 '${d.id}'에 모르는 문자 '${ch}'`);
+        });
+      });
+      if (!orbs.length || !cups.length || (d.owner !== 'h' && d.owner !== 'l')) throw new Error(`${where}: 유리관 '${d.id}' 설정이 모자람`);
+      const ti = tubeIds.indexOf(d.id);
+      for (const [key, kind] of [['left', 'tl'], ['right', 'tr'], ['up', 'tu'], ['down', 'td'], ['reset', 'tz']]) {
+        const sw = switches[sigOf(d[key], `유리관 '${d.id}'`) - P];
+        if (sw.kind !== 'toggle' || sw.owner !== d.owner) throw new Error(`${where}: 유리관 '${d.id}'의 ${key} 블록이 맞지 않음`);
+        sw.kind = kind; sw.tube = ti;
+      }
+      const cell = d.cell || 24;
+      return { id: d.id, owner: d.owner, hide: !!d.hide, x: d.tx * T, y: d.ty * T, cell, w: tw, h: th, wall, cups, orbs };
+    });
+    // 그림자: 주인과 좌우가 반대로 움직이는 짝. 그림자 발판(who: 'sh' | 'sl')만 누를 수 있다
+    const shadows = (def.shadows || []).map((d) => {
+      if (d.of !== 'h' && d.of !== 'l') throw new Error(`${where}: 그림자의 주인 설정 없음`);
+      return { of: d.of, hide: !!d.hide, x: d.tx * T + (T - CHAR[d.of].w) / 2, y: (d.ty + 1) * T - CHAR[d.of].h };
     });
     const lifts = (def.lifts || []).map((l, i) => ({
       x: l.tx * T, w: l.w * T, y0: l.rest * T, y1: l.top * T, ...rule(l, `승강기 ${i}`),
@@ -222,12 +255,15 @@ const Core = (() => {
     // 문지기: 막고 있는 문의 칸에서 자리를 잡는다
     const bosses = (def.boss || []).map((b) => {
       const gate = linkOf(b.gate, '문지기'), cells = links[gate].tiles;
-      if (!cells.length) throw new Error(`${where}: 문지기의 문 '${b.gate}'가 지도에 없음`);
+      if (!cells.length && b.tx == null) throw new Error(`${where}: 문지기의 문 '${b.gate}'가 지도에 없음(tx, ty로 자리를 정해야 함)`);
       const tunes = b.tunes ? [...b.tunes].map((id) => linkOf(id, '문지기')) : (links[gate].seq ? [gate] : []);
       return {
         kind: b.kind, mini: !!b.mini, gate, tunes,
         eyes: [...(b.eyes || '')].map((id) => linkOf(id, '문지기')),
-        x: cells[0].x * T + T / 2, y: (Math.max(...cells.map((c) => c.y)) + 1) * T,
+        stars: [...(b.stars || '')].map((id) => linkOf(id, '문지기')),      // 밤의 문지기: 풀릴 때마다 켜지는 별들
+        blocks: b.tx == null,                                        // 길을 막고 서 있나(자리를 따로 정한 문지기는 옆에 서 있기만 한다)
+        x: b.tx != null ? b.tx * T + T / 2 : cells[0].x * T + T / 2,
+        y: b.tx != null ? (b.ty + 1) * T : (Math.max(...cells.map((c) => c.y)) + 1) * T,
       };
     });
 
@@ -236,7 +272,7 @@ const Core = (() => {
       y: (spawn[role].ty + 1) * T - CHAR[role].h,
     });
     return {
-      name: def.name, w, h, solid, dyn, sees, fake, swAt, peg, plates, switches, links, lifts, bosses, crates, items,
+      name: def.name, w, h, solid, dyn, sees, fake, swAt, peg, plates, switches, links, lifts, bosses, crates, items, tubes, shadows,
       pips: def.pips || 'all', hints: def.hints || [], dark: !!def.dark,
       mono: links.some((l) => l.latch || l.scale || l.clues || l.pick),
       spawn: { h: px('h'), l: px('l') },
@@ -244,8 +280,11 @@ const Core = (() => {
       signs: (def.signs || []).map((s) => {
         const code = s.code ? linkIds.indexOf(s.code) : -1;
         if (s.code && (code < 0 || !links[code].code)) throw new Error(`${where}: 쪽지가 가리키는 자물쇠 '${s.code}'가 없음`);
+        const clue = s.clue ? linkIds.indexOf(s.clue) : -1;         // 흩어진 단서 쪽지: 그 자물쇠의 k번째 단서를 보여 준다
+        if (s.clue && (clue < 0 || !(s.k < links[clue].scatter))) throw new Error(`${where}: 단서 쪽지가 가리키는 자물쇠 '${s.clue}'가 맞지 않음`);
         return {
-          x: s.tx * T + T / 2, y: s.ty * T, text: s.text, for: s.for || null, code, lit: !!s.lit,   // lit = 빛이 닿아야 보이는 쪽지
+          clue, k: s.k | 0,
+          x: s.tx * T + T / 2, y: s.ty * T, text: s.text || '', for: s.for || null, code, lit: !!s.lit,   // lit = 빛이 닿아야 보이는 쪽지
           show: s.show ? [...s.show].map((id) => {
             const k = links[code].code.indexOf(P + swIds.indexOf(id));
             if (k < 0) throw new Error(`${where}: 쪽지의 스위치 '${id}'가 그 자물쇠에 없음`);
@@ -371,11 +410,12 @@ const Core = (() => {
    * 추리 문제 하나: 답과 두 사람 몫의 단서.
    * 보장: 두 사람 단서를 합치면 답이 하나뿐이고, 한 사람 단서만으로는 정해지지 않는다. 전부 켬·전부 끔인 답은 없다.
    * @param {number} tries 지금까지 틀린 횟수 — 틀릴 때마다 새 문제가 나온다
+   * @param {number} [want] 단서를 꼭 이 개수로(쪽지로 흩어 놓을 때)
    * @returns {{code: boolean[], h: object[], l: object[]}}
    */
-  function genRiddle(seed, lv, i, n, tries) {
+  function genRiddle(seed, lv, i, n, tries, want) {
     const all = (1 << n) - 1;
-    for (let salt = 0; salt < 80; salt++) {
+    for (let salt = 0; salt < (want ? 400 : 80); salt++) {
       const rnd = rng(seed, lv, i, 1000 + (tries | 0) * 97 + salt);
       const m = 1 + Math.floor(rnd() * (all - 1));                 // 1 .. 2^n-2
       const bit = (a) => (m >> a) & 1, pool = [];
@@ -398,7 +438,7 @@ const Core = (() => {
         const rest = chosen.filter((_, j) => j !== k);
         if (clueSolutions(n, rest).length === 1) chosen = rest;
       }
-      if (chosen.length < 2 || chosen.length > 6) continue;
+      if (chosen.length < 2 || chosen.length > 6 || (want && chosen.length !== want)) continue;
       shuffle(chosen, rnd);
       const mine = { h: chosen.filter((_, k) => k % 2 === 0), l: chosen.filter((_, k) => k % 2 === 1) };
       return { code: Array.from({ length: n }, (_, k) => !!bit(k)), h: mine.h, l: mine.l };
@@ -480,7 +520,7 @@ const Core = (() => {
       const r = genPick(st.seed, st.lv, li, lk.pick, st.tries[li]);
       st.picks[li] = r.answer; st.clues[li] = { h: r.h, l: r.l };
     } else {
-      const r = genRiddle(st.seed, st.lv, li, lk.code.length, st.tries[li]);
+      const r = genRiddle(st.seed, st.lv, li, lk.code.length, st.tries[li], lk.scatter);
       st.codes[li] = r.code; st.clues[li] = { h: r.h, l: r.l };
     }
     st.riddleOf[li] = st.tries[li];
@@ -514,13 +554,19 @@ const Core = (() => {
       tries: level.links.map(() => 0),                              // 수수께끼를 틀린 횟수 — 큰 쪽을 따름
       note: { h: { i: -1, n: 0 }, l: { i: -1, n: 0 } },             // 마지막으로 친 음 블록(짝꿍 기기에서 소리 내는 용도)
       picks: level.links.map(() => -1),                             // 고르기 자물쇠의 진짜 열쇠 번호
-      links: level.links.map((l) => (l.code || l.seq || l.dep || l.scale || l.key || l.pick ? false : l.base)),
-      linkV: level.links.map((l) => (!l.code && !l.seq && !l.dep && !l.scale && !l.key && !l.pick && l.base ? 1 : 0)),   // 0~1, 화면 애니메이션용
+      links: level.links.map((l) => (l.code || l.seq || l.dep || l.scale || l.key || l.pick || l.tube >= 0 ? false : l.base)),
+      linkV: level.links.map((l) => (!l.code && !l.seq && !l.dep && !l.scale && !l.key && !l.pick && l.tube < 0 && l.base ? 1 : 0)),   // 0~1, 화면 애니메이션용
       lifts: level.lifts.map((l) => ({ y: l.base ? l.y1 : l.y0, dy: 0 })),
       // 상자: 칸 위치(tx, ty)가 진짜 위치. rx·ry는 화면에서 미끄러지듯 따라가는 값, t는 떨어지는 박자
       crates: level.crates.map((c) => ({ tx: c.tx, ty: c.ty, rx: c.tx * T, ry: c.ty * T, t: 0 })),
       // 아이템: 누가 들고 있나(holder), 썼나(used), 놓인 자리(x 가운데, y 바닥), v = 바뀐 횟수(두 기기 맞추기용)
       items: level.items.map((it) => ({ x: it.x, y: it.y, holder: null, used: false, v: 0 })),
+      // 유리관: 구슬 자리(칸), n = 기울인 횟수(짝꿍 기기와 맞추는 용도), last = 마지막 방향 번호, paths·at = 굴러간 길(화면 애니메이션용)
+      tubes: level.tubes.map((t) => ({ orbs: t.orbs.map((o) => ({ x: o.x, y: o.y })), n: 0, last: 0, paths: null, at: 0 })),
+      shadows: level.shadows.map((sh) => ({
+        x: sh.x, y: sh.y, px: sh.x, py: sh.y, vx: 0, vy: 0, f: -1, w: CHAR[sh.of].w, h: CHAR[sh.of].h,
+        g: true, coy: 0, buf: 0, jh: false, rise: false, gl: false, sx: sh.x, sy: sh.y, tx: null, ty: null,
+      })),
     };
     level.links.forEach((l, i) => { if (l.clues || l.pick) setRiddle(st, level, i); });
     return st;
@@ -649,6 +695,7 @@ const Core = (() => {
         return Math.hypot(q.x - (p.x + p.w / 2), q.y - 12 - (p.y - 10)) <= p.r * T;
       });
     }
+    if (p.who === 'sh' || p.who === 'sl') return st.shadows.some((sh, i) => level.shadows[i].of === p.who[1] && standsOn(sh, p));
     if (p.who === 'l') return st.chars.l.on !== 'head' && standsOn(st.chars.l, p);
     if (p.who === 'h') {                                           // 무거운 것만: 뭉치, 상자, 돌, 돌을 든 나래
       const l = st.chars.l;
@@ -747,6 +794,74 @@ const Core = (() => {
     ev.push('pick:' + i);
   }
 
+  // ───────────── 유리관과 그림자 ─────────────
+
+  /** 기울이는 방향 번호: 0 처음으로, 1 왼쪽, 2 오른쪽, 3 위(멀리), 4 아래(몸 쪽). */
+  const TILT = [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]];
+  /**
+   * 유리관(위에서 내려다본 구슬 미로판)을 기울인다. dir = 방향 번호(TILT).
+   * 구슬은 그쪽으로 벽이나 다른 구슬에 막힐 때까지 구른다. 구멍(컵)에 들어간 구슬은 그대로 있다.
+   */
+  function tiltTube(level, st, ti, dir) {
+    const tb = level.tubes[ti], s = st.tubes[ti], d = TILT[dir] || TILT[0];
+    if (!dir) { s.orbs = tb.orbs.map((o) => ({ x: o.x, y: o.y })); s.paths = null; }
+    else {
+      const free = (x, y, self) => x >= 0 && x < tb.w && y >= 0 && y < tb.h && !tb.wall[y * tb.w + x]
+        && !s.orbs.some((o, k) => k !== self && o.x === x && o.y === y);
+      const inCup = (o) => tb.cups.some((c) => c.x === o.x && c.y === o.y);
+      const paths = s.orbs.map((o) => [{ x: o.x, y: o.y }]);
+      for (let pass = 0; pass < 4; pass++) {                        // 앞 구슬이 비켜 주면 뒤 구슬이 더 간다
+        let moved = false;
+        const order = s.orbs.map((_, k) => k).sort((a, b) => (s.orbs[b].x - s.orbs[a].x) * d[0] + (s.orbs[b].y - s.orbs[a].y) * d[1]);
+        for (const k of order) {
+          const o = s.orbs[k];
+          for (let n = 0; n < 60 && !inCup(o) && free(o.x + d[0], o.y + d[1], k); n++) {
+            o.x += d[0]; o.y += d[1];
+            paths[k].push({ x: o.x, y: o.y }); moved = true;
+          }
+        }
+        if (!moved) break;
+      }
+      s.paths = paths;
+    }
+    s.n = (s.n + 1) % 1000; s.last = dir; s.at = st.frame;
+  }
+  /** 컵마다 구슬이 들어가 있나. */
+  function tubeSolved(level, st, ti) {
+    return level.tubes[ti].cups.every((c) => st.tubes[ti].orbs.some((o) => o.x === c.x && o.y === c.y));
+  }
+  /** 캐릭터가 그 유리관 앞에 서 있나(폰을 기울여 조작할 때는 유리관 앞에서만 듣는다). */
+  const atTube = (tb, c) => c.x + c.w / 2 > tb.x - 2 * T && c.x + c.w / 2 < tb.x + tb.w * tb.cell + 2 * T;
+
+  /** 그림자 한 프레임: 주인과 같은 몸, 같은 점프. 좌우만 반대다. 땅과 벽에는 막히지만 블록·아이템·상자는 건드리지 못한다. */
+  function stepShadow(level, st, c, spec, inp) {
+    const ignore = dynOverlap(level, st, c);
+    const dir = (inp.l ? 1 : 0) - (inp.r ? 1 : 0);
+    const target = dir * spec.speed, acc = (c.g ? 2200 : 1500) * DT;
+    if (c.vx < target) c.vx = Math.min(target, c.vx + acc);
+    else if (c.vx > target) c.vx = Math.max(target, c.vx - acc);
+    if (dir) c.f = dir;
+    if (c.vx) moveX(level, st, c, c.vx * DT, ignore);
+    const pressed = !!inp.j && !c.jh;
+    c.jh = !!inp.j;
+    if (pressed) c.buf = BUFFER; else if (c.buf > 0) c.buf -= DT;
+    if (c.g) c.coy = COYOTE; else if (c.coy > 0) c.coy -= DT;
+    if (c.buf > 0 && c.coy > 0) { c.vy = -spec.jump; c.buf = 0; c.coy = 0; c.g = false; c.rise = true; }
+    if (c.rise && !inp.j && c.vy < 0) { c.vy *= JUMP_CUT; c.rise = false; }
+    if (c.vy >= 0) c.rise = false;
+    c.vy += G * DT;
+    c.gl = false;
+    if (spec.glide && inp.j && !c.g && c.vy > spec.glide) { c.vy = spec.glide; c.gl = true; }
+    if (c.vy > MAX_FALL) c.vy = MAX_FALL;
+    c.g = moveY(level, st, c, c.vy * DT, ignore) === 'floor';
+    c.bump = -1;
+    if (c.g) {
+      const tx = Math.floor((c.x + c.w / 2) / T), ty = Math.floor((c.y + c.h + 1) / T);
+      if (tx >= 0 && tx < level.w && ty >= 0 && ty < level.h && level.solid[ty * level.w + tx]) { c.sx = c.x; c.sy = c.y; }
+    }
+    if (c.y > level.h * T + 96) { c.x = c.sx; c.y = c.sy; c.vx = 0; c.vy = 0; c.g = true; }
+  }
+
   // ───────────── 블록을 머리로 쳤을 때 ─────────────
 
   /** 음 블록: 노래 순서와 맞으면 한 음 나아가고, 틀리면 처음부터(그 음이 첫 음이면 한 음 맞춘 것으로). */
@@ -765,13 +880,20 @@ const Core = (() => {
     ev.push('bell:' + si);
     if (st.mono[li] >= 1) return;
     if (lk.code.every((sg, k) => st.sw[sg - P] === st.codes[li][k])) st.mono[li] = 1;
-    else { st.tries[li] = Math.min(MONO_MAX, st.tries[li] + 1); setRiddle(st, level, li); ev.push('riddlemiss:' + li); }
+    else {
+      if (!lk.keep) { st.tries[li] = Math.min(MONO_MAX, st.tries[li] + 1); setRiddle(st, level, li); }
+      ev.push('riddlemiss:' + li);
+    }
   }
   function hitBlock(level, st, si, role, ev) {
     const sw = level.switches[si];
     if (sw.owner !== role && sw.owner !== 'any') { ev.push('thunk:' + si); return; }
     if (sw.kind === 'note') hitNote(level, st, si, role, ev);
     else if (sw.kind === 'bell') ringBell(level, st, si, ev);
+    else if (sw.tube >= 0) {
+      tiltTube(level, st, sw.tube, ['tz', 'tl', 'tr', 'tu', 'td'].indexOf(sw.kind));
+      ev.push((sw.kind === 'tz' ? 'tubereset:' : 'roll:') + sw.tube);
+    }
     else { st.sw[si] = !st.sw[si]; ev.push('sw:' + si); }
   }
 
@@ -862,6 +984,12 @@ const Core = (() => {
       ev.push('fall:' + role);
     }
     if (st.items.length) stepItems(level, st, role, c, inp, ev);
+    if (inp.t && level.tubes.length) {                             // 폰을 기울임: 내 유리관 앞에 서 있을 때만
+      level.tubes.forEach((tb, ti) => {
+        if (tb.owner !== role || !atTube(tb, c) || !(inp.t >= 1 && inp.t <= 4)) return;
+        tiltTube(level, st, ti, inp.t); ev.push('roll:' + ti);
+      });
+    }
   }
 
   function stepRemoteChar(c) {
@@ -875,7 +1003,7 @@ const Core = (() => {
   /**
    * 한 프레임(1/60초) 진행. state를 직접 바꾼다.
    * @param {object} st newState()가 만든 상태
-   * @param {{h?:object,l?:object}} inputs 캐릭터별 입력 { l, r, j, d } (불리언. d = 줍기·놓기 버튼)
+   * @param {{h?:object,l?:object}} inputs 캐릭터별 입력 { l, r, j, d, t } (d = 줍기·놓기 버튼, t = 폰을 기울인 방향 1 왼·2 오른·3 위·4 아래, 그 프레임에만)
    * @param {{h:string,l:string}} ctl 'local' = 이 기기에서 계산, 'remote' = 상대 기기가 보낸 값을 따름
    * @returns {string[]} 이번 프레임에 일어난 일('jump:h', 'land:l', 'fall:h', 'sw:2', 'note:4', 'clear' 등)
    */
@@ -905,6 +1033,7 @@ const Core = (() => {
       if (r.dep) return r.dep.ids.every((k) => st.links[k] === r.dep.want);
       if (r.scale) return st.mono[i] >= r.scale.n;
       if (r.pick) return st.mono[i] >= 1;
+      if (r.tube >= 0) return tubeSolved(level, st, r.tube);
       if (r.key) return st.items.some((it, k) => it.used && level.items[k].opens === i);
       if (r.seq) return st.seq[i] >= r.len;
       if (r.code) return r.clues ? st.mono[i] >= 1 : r.code.every((s, k) => sig(s) === st.codes[i][k]);
@@ -942,6 +1071,11 @@ const Core = (() => {
 
     for (const r of ROLES) if (ctl[r] === 'remote') stepRemoteChar(st.chars[r]);
     for (const r of ROLES) if (ctl[r] !== 'remote') stepLocalChar(level, st, r, inputs[r] || {}, ev);
+    level.shadows.forEach((d, i) => {                              // 그림자는 주인 쪽 기기가 계산한다
+      const sh = st.shadows[i];
+      sh.px = sh.x; sh.py = sh.y;
+      if (ctl[d.of] === 'remote') stepRemoteChar(sh); else stepShadow(level, st, sh, CHAR[d.of], inputs[d.of] || {});
+    });
 
     if (!st.cleared) {
       const e = level.exit;
@@ -1008,6 +1142,32 @@ const Core = (() => {
         }
       });
     }
+    if (Array.isArray(p.tb)) {                                     // 유리관: 한 번 기울인 차이면 같은 방향으로 굴려 보고(애니메이션), 아니면 자리만 맞춘다
+      let k = 0;
+      level.tubes.forEach((tb, ti) => {
+        if (tb.owner !== role) return;
+        const r = p.tb[k++], s = st.tubes[ti];
+        if (!Array.isArray(r) || r.length !== 2 + s.orbs.length * 2) return;
+        const n = int(r[0], 0, 999), last = int(r[1], 0, 4);
+        if (n == null || last == null || n === s.n) return;
+        const at = s.orbs.map((_, j) => ({ x: int(r[2 + j * 2], 0, tb.w - 1), y: int(r[3 + j * 2], 0, tb.h - 1) }));
+        if (at.some((o) => o.x == null || o.y == null)) return;
+        if (n === (s.n + 1) % 1000) tiltTube(level, st, ti, last); else s.paths = null;
+        if (s.orbs.some((o, j) => o.x !== at[j].x || o.y !== at[j].y)) s.paths = null;
+        s.orbs = at; s.n = n; s.last = last;
+      });
+    }
+    if (Array.isArray(p.sd)) {
+      let k = 0;
+      level.shadows.forEach((d, i) => {
+        if (d.of !== role) return;
+        const r = p.sd[k++], sh = st.shadows[i];
+        if (!Array.isArray(r)) return;
+        const x = num(r[0], -T, level.w * T), y = num(r[1], -20 * T, (level.h + 4) * T);
+        if (x == null || y == null) return;
+        sh.tx = x; sh.ty = y; sh.f = r[2] === 1 ? 1 : -1; sh.g = !!r[3];
+      });
+    }
     for (const [key, arr] of [['mo', st.mono], ['tr', st.tries]]) {
       if (!Array.isArray(p[key]) || p[key].length !== arr.length) continue;
       for (let i = 0; i < arr.length; i++) { const v = int(p[key][i], 0, MONO_MAX); if (v != null && v > arr[i]) arr[i] = v; }
@@ -1035,6 +1195,11 @@ const Core = (() => {
     if (level.mono) { out.mo = st.mono.slice(); out.tr = st.tries.slice(); }
     if (role === 'h' && st.crates.length) { out.cr = []; for (const cr of st.crates) out.cr.push(cr.tx, cr.ty); }
     if (st.items.length) out.it = st.items.map((it) => [it.holder === 'h' ? 1 : it.holder === 'l' ? 2 : it.used ? 3 : 0, it.x, it.y, it.v]);
+    const tb = [], sd = [];
+    level.tubes.forEach((t, ti) => { if (t.owner === role) { const s = st.tubes[ti], r = [s.n, s.last]; for (const o of s.orbs) r.push(o.x, o.y); tb.push(r); } });
+    level.shadows.forEach((d, i) => { if (d.of === role) { const sh = st.shadows[i]; sd.push([Math.round(sh.x * 10) / 10, Math.round(sh.y * 10) / 10, sh.f, sh.g ? 1 : 0]); } });
+    if (tb.length) out.tb = tb;
+    if (sd.length) out.sd = sd;
     return out;
   }
 
@@ -1042,6 +1207,7 @@ const Core = (() => {
   function adopt(st, role) {
     const c = st.chars[role];
     c.tx = c.ty = null; c.vx = 0; c.vy = 0; c.jh = false; c.buf = 0; c.rise = false;
+    LEVELS[st.lv].shadows.forEach((d, i) => { if (d.of === role) { const sh = st.shadows[i]; sh.tx = sh.ty = null; sh.vx = sh.vy = 0; } });
   }
 
   /** 캐릭터를 스테이지 시작점으로 되돌린다(막혔을 때 쓰는 버튼). */
@@ -1073,7 +1239,7 @@ const Core = (() => {
   return {
     T, DT, CHAR, WEIGHT, ROLES, LEVELS, HEAD_BOOST, LIFT_SPEED, HOLD, PUSH, CRATE_W, STONE_W,
     parseLevel, newState, step, setRemote, snapshot, worldSnapshot, adopt, toSpawn, syncLevel, keepsRole, other,
-    genCode, genTune, genPitch, genWants, genRiddle, genPick, clueText, clueHolds, clueSolutions, pickSolutions, itemPos, heldIndex, canPick,
+    genCode, genTune, genPitch, genWants, genRiddle, genPick, clueText, clueHolds, clueSolutions, pickSolutions, itemPos, heldIndex, canPick, tiltTube, tubeSolved,
   };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

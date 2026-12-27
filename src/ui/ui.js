@@ -31,6 +31,8 @@
     calm: [], calmOf: null,     // 문지기가 비켜난 정도(0~1), 그 값이 어느 state의 것인지
     hintNo: 0,                  // 이 스테이지에서 다음에 보여 줄 힌트
     bubbles: [],                // 이번 프레임에 그린 문지기 말풍선 자리
+    tubeSeen: [],               // 미로판을 몇 번 기울였는지(짝꿍이 굴린 것을 소리로 알기 위해)
+    tiltDir: 0,                 // 방금 폰을 기울인 방향(다음 프레임에 한 번만 쓴다)
     // room = 접속자끼리 상태를 나누는 통로(Claude 안: Claude의 접속자 공유 / 밖: 공개 중계 서버). kind로 구분
     net: { room: null, kind: '', code: '', state: 'off', me: null, partner: { h: null, l: null }, others: 0, last: '' },
   };
@@ -67,6 +69,7 @@
       G.st = Core.newState(lv, G.prog.ls);
       G.clearAt = 0; G.fx.length = 0; G.seen = new Set();
       G.heard = new Set(); G.flash = new Map(); G.noteSeen = { h: 0, l: 0 }; G.hintNo = 0;
+      G.tubeSeen = G.st.tubes.map((t) => t.n);
       $('hint').hidden = true;
       snapCam();
       if (!ended()) banner(`${lv + 1} / ${LEVELS.length}`, LEVELS[lv].name, 150);
@@ -193,12 +196,17 @@
     netSync();
     const inputs = {};
     const playing = G.role && !ended() && $('lobby').hidden;
-    if (playing) inputs[focusRole()] = G.input;
+    if (playing) inputs[focusRole()] = G.tiltDir ? { ...G.input, t: G.tiltDir } : G.input;
+    G.tiltDir = 0;
     const ev = Core.step(G.st, inputs, G.ctl);
     for (const k of ['j', 'd']) if (G.release[k]) { G.input[k] = false; G.release[k] = false; }   // 손을 뗀 것은 한 프레임 뒤에 반영
     for (const e of ev) onEvent(e);
     hearSwitches(ev);
     hearPartner();
+    G.st.tubes.forEach((t, i) => {                                 // 짝꿍이 굴린 판은 내 기기에서 사건이 생기지 않는다
+      if (t.n !== G.tubeSeen[i] && G.ctl[LEVELS[G.st.lv].tubes[i].owner] === 'remote') Sound.play(t.last ? 'roll' : 'tubereset', 0.8);
+      G.tubeSeen[i] = t.n;
+    });
     watchGuards();
     singTunes();
     remember();
@@ -278,7 +286,10 @@
       if (s && s.start && nearGuard(b, c)) Sound.play('tone' + toneOf(s.li, G.st.tunes[s.li][s.k]), 0.9);
     }
   }
-  const CALM_SAY = { kkubeok: '꾸벅이가 잠들었어요', meari: '메아리가 길을 비켜 줬어요', bueong: '정답! 부엉 선생이 비켜 줬어요', mukjik: '묵직이가 길을 비켜 줬어요' };
+  const CALM_SAY = {
+    kkubeok: '꾸벅이가 잠들었어요', meari: '메아리가 길을 비켜 줬어요', bueong: '정답! 부엉 선생이 비켜 줬어요', mukjik: '묵직이가 길을 비켜 줬어요',
+    giuttung: '기우뚱이가 데굴 누웠어요', geurim: '그림자 문지기가 스르륵 사라졌어요', night: '밤의 문지기가 길을 내줬어요',
+  };
   /** 문지기가 비켜나는 순간(내가 풀었든 짝꿍이 풀었든)을 알아채 소리와 효과를 낸다. */
   function watchGuards() {
     const lv = LEVELS[G.st.lv], fresh = G.calmOf !== G.st;
@@ -337,6 +348,9 @@
     if (what === 'push' || what === 'cratehome') {
       const cr = G.st.crates[+who];
       for (let i = 0; i < 5; i++) puff(cr.tx * T + T / 2, (cr.ty + 1) * T, (i - 2) * 30, -24 - Math.random() * 30, what === 'push' ? 'rgba(244,236,217,.5)' : GLOW, 2.5, 22);
+    }
+    if (what === 'roll' || what === 'tubereset') {
+      lv.switches.forEach((sw, si) => { if (sw.tube === +who && (G.st.chars[lv.tubes[+who].owner].bump === sw.ty * lv.w + sw.tx)) G.flash.set(si, G.st.frame + 14); });
     }
     if (what === 'pushno') { const h = G.st.chars.h; say('나래가 타고 있어 못 밀어요', h.x + h.w / 2, h.y - 34); }
     if (what === 'unlock') {
@@ -426,6 +440,11 @@
     const W = lv.w * T, H = lv.h * T + v.inset, vh = v.h;
     let x = c.x + c.w / 2 - v.w / 2 + c.f * 20;
     let y = c.y + c.h / 2 - (vh - v.inset) * 0.68;
+    const mx = c.x + c.w / 2, zone = lv.tubes.find((tb) => mx > tb.x - 1.5 * T && mx < tb.x + tb.w * tb.cell + 1.5 * T);
+    if (zone) {                                                   // 판과 블록 다섯 개가 한 화면에 들어오게(가로 화면에서는 판 위쪽이 잘리지 않게 위로도)
+      x = zone.x + zone.w * zone.cell / 2 - v.w / 2;
+      y = Math.min(y, zone.y - 56 * v.dpr / v.s);
+    }
     x = v.w >= W ? (W - v.w) / 2 : Math.max(0, Math.min(W - v.w, x));
     y = vh >= H ? H - vh : Math.max(0, Math.min(H - vh, y));
     return { x, y };
@@ -531,6 +550,19 @@
         ctx.fillStyle = on ? GLOW : 'rgba(244,236,217,.22)';
         ctx.fillRect(cx - (on ? 9 : 5), y - 7 - k * 5, on ? 18 : 10, 3);
       }
+    } else if (sw.tube >= 0) {                                    // 미로판을 기울이는 화살표(↺ = 처음으로)
+      if (lit) { ctx.fillStyle = 'rgba(255,231,163,.4)'; dot(cx, cy, 11); }
+      ctx.fillStyle = lit ? GLOW : PAPER; ctx.strokeStyle = lit ? GLOW : PAPER;
+      if (sw.kind === 'tz') {
+        ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.arc(cx, cy, 6, -0.4, Math.PI * 1.45); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(cx + 2, cy - 9.5); ctx.lineTo(cx + 8.5, cy - 5.5); ctx.lineTo(cx + 3, cy - 1.5); ctx.closePath(); ctx.fill();
+      } else {
+        const a = { tl: Math.PI, tr: 0, tu: -Math.PI / 2, td: Math.PI / 2 }[sw.kind];
+        ctx.save(); ctx.translate(cx, cy); ctx.rotate(a);
+        ctx.beginPath(); ctx.moveTo(7.5, 0); ctx.lineTo(-5, -7); ctx.lineTo(-5, 7); ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
     } else if (sw.kind === 'bell') {
       if (lit) { ctx.fillStyle = 'rgba(255,231,163,.4)'; dot(cx, cy, 11); }
       ctx.fillStyle = GLOW;
@@ -560,12 +592,75 @@
     ctx.fillText(`지금 ${weight}`, cxp, y + 19.5);
   }
 
+  /** 구슬 미로판. 속을 가린 판(hide)은 주인 화면에서 뿌옇게만 보인다. 구슬은 굴러간 길을 따라 움직여 보인다. */
+  function drawTube(lv, st, ti, me) {
+    const tb = lv.tubes[ti], s = st.tubes[ti], c = tb.cell, W = tb.w * c, H = tb.h * c;
+    const blind = tb.hide && me === tb.owner;
+    ctx.fillStyle = 'rgba(15,27,37,.35)'; rr(tb.x - 1, tb.y + 2, W + 8, H + 6, 12); ctx.fill();
+    ctx.fillStyle = COL[tb.owner]; rr(tb.x - 5, tb.y - 5, W + 10, H + 10, 12); ctx.fill();   // 테두리 색 = 주인
+    ctx.fillStyle = blind ? '#4b6f7c' : '#1b333f'; rr(tb.x, tb.y, W, H, 8); ctx.fill();
+    if (blind) {                                                   // 속이 안 보이는 판: 빗금과 물음표, 구멍에 든 구슬 수만 보인다
+      ctx.save(); rr(tb.x, tb.y, W, H, 8); ctx.clip();
+      ctx.strokeStyle = 'rgba(244,236,217,.14)'; ctx.lineWidth = 8;
+      for (let x = -H; x < W; x += 26) { ctx.beginPath(); ctx.moveTo(tb.x + x, tb.y + H); ctx.lineTo(tb.x + x + H, tb.y); ctx.stroke(); }
+      ctx.restore();
+      ctx.fillStyle = 'rgba(244,236,217,.7)'; ctx.font = `34px ${BODY_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('?', tb.x + W / 2, tb.y + H / 2 - 8);
+      tb.cups.forEach((cup, k) => {
+        const inCup = s.orbs.some((o) => o.x === cup.x && o.y === cup.y), px = tb.x + W / 2 - (tb.cups.length - 1) * 11 + k * 22, py = tb.y + H - 22;
+        ctx.fillStyle = INK; dot(px, py, 8); ctx.fillStyle = inCup ? GLOW : '#31475a'; dot(px, py, 5.5);
+      });
+      return;
+    }
+    for (let y = 0; y < tb.h; y++) {
+      for (let x = 0; x < tb.w; x++) {
+        if (!tb.wall[y * tb.w + x]) continue;
+        const edge = x === 0 || y === 0 || x === tb.w - 1 || y === tb.h - 1;
+        ctx.fillStyle = edge ? '#2b4d5f' : '#6fae96';
+        if (edge) ctx.fillRect(tb.x + x * c, tb.y + y * c, c + 0.5, c + 0.5); else { rr(tb.x + x * c + 2, tb.y + y * c + 2, c - 4, c - 4, 5); ctx.fill(); }
+      }
+    }
+    for (const cup of tb.cups) {
+      const px = tb.x + (cup.x + 0.5) * c, py = tb.y + (cup.y + 0.5) * c;
+      ctx.fillStyle = GLOW; dot(px, py, c * 0.42); ctx.fillStyle = INK; dot(px, py, c * 0.32);
+    }
+    const t = (st.frame - s.at) * 0.4;                              // 구슬은 한 프레임에 0.4칸씩 굴러 보인다
+    s.orbs.forEach((o, k) => {
+      let ox = o.x, oy = o.y;
+      const path = s.paths && s.paths[k];
+      if (path && t < path.length - 1) { const i = Math.floor(t), f2 = t - i; ox = path[i].x + (path[i + 1].x - path[i].x) * f2; oy = path[i].y + (path[i + 1].y - path[i].y) * f2; }
+      const px = tb.x + (ox + 0.5) * c, py = tb.y + (oy + 0.5) * c;
+      ctx.fillStyle = 'rgba(15,27,37,.4)'; dot(px + 1, py + 2, c * 0.3);
+      ctx.fillStyle = PAPER; dot(px, py, c * 0.3);
+      ctx.fillStyle = '#fff'; dot(px - c * 0.09, py - c * 0.1, c * 0.09);
+    });
+  }
+  /** 그림자: 주인의 어두운 짝. 눈만 빛나고, 테두리 색으로 누구의 그림자인지 알 수 있다. */
+  function drawShadow(sh, of, f) {
+    const cx = sh.x + sh.w / 2, by = sh.y + sh.h;
+    ctx.save(); ctx.translate(cx, by);
+    ctx.fillStyle = '#0b141c'; ctx.strokeStyle = COL[of]; ctx.lineWidth = 1.6;
+    if (of === 'h') { rr(-15, -24, 30, 24, 9); ctx.fill(); ctx.stroke(); }
+    else {
+      ctx.beginPath(); ctx.moveTo(0, -31);
+      ctx.bezierCurveTo(8, -22, 10.5, -16, 10.5, -10.5); ctx.arc(0, -10.5, 10.5, 0, Math.PI);
+      ctx.bezierCurveTo(-10.5, -16, -8, -22, 0, -31); ctx.fill(); ctx.stroke();
+    }
+    const blink = (f + (of === 'h' ? 0 : 60)) % 150 < 5 ? 0.3 : 1;
+    ctx.fillStyle = GLOW;
+    ctx.beginPath(); ctx.ellipse(sh.f * 3 - 4.5, -13, 2.2, 2.6 * blink, 0, 0, 7); ctx.ellipse(sh.f * 3 + 4.5, -13, 2.2, 2.6 * blink, 0, 0, 7); ctx.fill();
+    ctx.restore();
+  }
+
   // ── 문지기와 말풍선 ──
   /** 말풍선에 넣을 줄들. 줄 = { t: 글자 } 또는 { w, h, draw(x, y) }(그림 줄, x = 가운데). 보는 사람(me)에 따라 다르다. */
   function guardLines(lv, st, b, me) {
     const out = [], text = (t) => out.push({ t });
     if (st.links[b.gate]) {
-      text({ kkubeok: '쿨쿨… 살금살금 지나가요', meari: '짹! 잘 불렀어요', bueong: '정답! 지나가렴', mukjik: '좋아. 지나가' }[b.kind] || '지나가도 돼요');
+      text({
+        kkubeok: '쿨쿨… 살금살금 지나가요', meari: '짹! 잘 불렀어요', bueong: '정답! 지나가렴', mukjik: '좋아. 지나가',
+        giuttung: '데굴데굴, 잘했어', geurim: '스르륵… 지나가렴', night: '좋은 밤이야. 잘 가렴',
+      }[b.kind] || '지나가도 돼요');
       return out;
     }
     if (b.kind === 'kkubeok') {
@@ -610,6 +705,22 @@
       }
       if (listen) text(`${NAME[listen]}에게 높낮이를 알려 주세요`);
       else if (play) text(`노래는 ${NAME[other(play)]}에게만 들려요`);
+    } else if (b.kind === 'giuttung') {
+      const tb = lv.tubes[lv.links[b.gate].tube];
+      text('구슬을 구멍에 넣어 봐');
+      if (tb && tb.hide) out.push({ t: me === tb.owner ? `판 속은 ${NAME[other(tb.owner)]}에게만 보여요` : `${NAME[tb.owner]}에게 방향을 불러 주세요`, dim: true });
+    } else if (b.kind === 'geurim') {
+      text('그림자를 같은 색 발판에 세워 줘');
+      out.push({ t: '내 그림자는 짝꿍에게만 보여요', dim: true });
+    } else if (b.kind === 'night') {
+      const n = b.stars.length;
+      out.push({ w: n * 22, h: 20, draw(x, y) {
+        b.stars.forEach((k, i) => { const px = x - (n - 1) * 11 + i * 22; ctx.fillStyle = INK; dot(px, y + 10, 8); ctx.fillStyle = st.links[k] ? GLOW : '#31475a'; dot(px, y + 10, 5.5); });
+      } });
+      text('문지기 넷을 모두 달래 주렴');
+    } else if (b.kind === 'bueong' && lv.links[b.gate].scatter) {
+      text(`단서 쪽지 ${lv.links[b.gate].scatter}장을 숨겨 뒀단다`);
+      out.push({ t: '빛을 비춰 모으고, 종을 치렴', dim: true });
     } else if (b.kind === 'bueong') {
       const cl = st.clues[b.gate], mine = !cl ? [] : me ? cl[me] : cl.h.concat(cl.l);
       for (const c of mine) text(Core.clueText(c));
@@ -633,6 +744,7 @@
       const calm = G.calmOf === st ? G.calm[i] || 0 : 0, sing = singInfo(b, me);
       Guard.draw(ctx, {
         kind: b.kind, mini: b.mini, x: b.x, y: b.y, frame: st.frame + i * 37, calm,
+        stars: b.stars.map((k) => st.links[k]),
         sing: !!sing && sing.k >= 0 && nearGuard(b, fc),
         eyes: b.eyes.map((k) => ({ color: LINK_COL[k % LINK_COL.length], open: st.links[k] })),
       });
@@ -651,7 +763,11 @@
       const bx = Math.max(cam.x + w / 2 + 6, Math.min(cam.x + v.w - w / 2 - 6, b.x));
       // 낮은 블록(문지기 발에서 3칸 위)과 그 위 표시를 가리지 않도록 그보다 위에, 화면 위쪽 글자판 아래에 둔다
       const head = b.y - Guard.top(b) - (flies ? calm * 80 * (b.mini ? 0.64 : 1) : 0);
-      const by = Math.max(cam.y + 50 * v.dpr / v.s, Math.min(head - 14, b.y - 132) - h);
+      let by = Math.min(head - 14, b.y - 132) - h;
+      for (const tb of lv.tubes) {                                  // 미로판을 가리지 않게 그 위로 올린다
+        if (bx - w / 2 < tb.x + tb.w * tb.cell + 6 && bx + w / 2 > tb.x - 6 && by < tb.y + tb.h * tb.cell + 6 && by + h > tb.y - 6) by = tb.y - h - 12;
+      }
+      by = Math.max(cam.y + 50 * v.dpr / v.s, by);
       G.bubbles.push({ x: bx - w / 2, y: by, w, h });
       ctx.globalAlpha = a;
       ctx.fillStyle = 'rgba(15,27,37,.35)'; rr(bx - w / 2 + 2, by + 3, w, h, 10); ctx.fill();
@@ -753,6 +869,12 @@
     lv.plates.forEach((p, i) => {
       if (p.scale) { drawPan(p, st.weight[i]); return; }
       if (p.who === 'light') { Props.flower(ctx, p.x + p.w / 2, p.y + p.h, st.plates[i], f); return; }
+      if (p.who === 'sh' || p.who === 'sl') {                      // 그림자 발판: 테두리 색 = 누구의 그림자가 서야 하나
+        const hgt2 = st.plates[i] ? 2 : 6;
+        ctx.fillStyle = COL[p.who[1]]; ctx.fillRect(p.x - 3, p.y + p.h - hgt2 - 2, p.w + 6, hgt2 + 2);
+        ctx.fillStyle = st.plates[i] ? GLOW : '#0b141c'; ctx.fillRect(p.x, p.y + p.h - hgt2, p.w, hgt2);
+        return;
+      }
       const down = st.plates[i], hgt = down ? 2 : 6, fx = fxs[i];
       const main = fx.find((e) => !e.off) || fx[0];
       if (p.need > 1) {                                           // 무게 발판: 필요한 무게만큼 점, 올라선 만큼 켜진다
@@ -795,8 +917,10 @@
       ctx.fillStyle = color; rr(lf.x + 1, y, lf.w - 2, 8, 3); ctx.fill();
     });
 
+    for (let i = 0; i < lv.tubes.length; i++) drawTube(lv, st, i, me);
     const fc = st.chars[focusRole()];
     drawGuardSprites(lv, st, me, fc);
+    lv.shadows.forEach((d, i) => { if (!(d.hide && me === d.of)) drawShadow(st.shadows[i], d.of, f + i * 31); });
 
     // 상자와 놓여 있는 아이템
     for (const cr of st.crates) if (cr.ty < lv.h) Props.crate(ctx, cr.rx, cr.ry);
@@ -831,13 +955,17 @@
       if (s.for && me && s.for !== me) continue;
       const d = Math.abs(fc.x + fc.w / 2 - s.x), a = lit ? 1 : Math.max(0, Math.min(1, 1 - (d - 6 * T) / (3 * T)));
       if (a <= 0) continue;
-      const lines = wrap(s.text);
+      const scattered = s.clue >= 0 && st.clues[s.clue] ? st.clues[s.clue].h.concat(st.clues[s.clue].l)[s.k] : null;   // 흩어진 단서 쪽지
+      const lines = wrap(scattered ? Core.clueText(scattered) : s.text);
       const lamps = s.code >= 0 ? (s.show || st.codes[s.code].map((_, k) => k)) : null;
       const lampH = lamps ? 26 : 0, lampW = lamps ? lamps.length * 24 + 8 : 0;
       const w = Math.max(lampW, ...lines.map((t) => ctx.measureText(t).width)) + 22, h = lines.length * 18 + 12 + lampH;
       const sx = lit ? s.x : Math.max(cam.x + w / 2 + 6, Math.min(cam.x + v.w - w / 2 - 6, s.x));
       let sy = s.y;                                                 // 문지기 말풍선과 겹치면 그 위로 비켜 준다
       if (!lit) {
+        for (const tb of lv.tubes) {                                // 미로판을 가리지 않게 그 위로
+          if (sx - w / 2 < tb.x + tb.w * tb.cell + 6 && sx + w / 2 > tb.x - 6 && sy < tb.y + tb.h * tb.cell + 6 && sy + h > tb.y - 6) sy = tb.y - h - 12;
+        }
         for (const bb of G.bubbles) {
           if (sx - w / 2 < bb.x + bb.w && sx + w / 2 > bb.x && sy < bb.y + bb.h && sy + h > bb.y) sy = bb.y - h - 6;
         }
@@ -914,6 +1042,8 @@
       const up = (b.kind === 'meari' || b.kind === 'bueong') ? (G.calm[i] || 0) * 80 * (b.mini ? 0.64 : 1) : 0;
       light(b.x, b.y - 36 - up, (b.mini ? 1.2 : 1.7) * T);
     });
+    for (const tb of lv.tubes) light(tb.x + tb.w * tb.cell / 2, tb.y + tb.h * tb.cell / 2, tb.w * tb.cell * 0.75);
+    for (const sh of st.shadows) light(sh.x + sh.w / 2, sh.y + sh.h / 2, 1.2 * T);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(dc, 0, 0, W, H);
   }
@@ -1057,6 +1187,20 @@
     cv.addEventListener('pointerdown', close);
     $('mSpawn').addEventListener('click', () => { if (G.role) Core.toSpawn(G.st, focusRole()); snapCam(); close(); });
     $('mHint').addEventListener('click', () => { showHint(); close(); });
+    const mTilt = $('mTilt');                                      // 센서가 있는 기기에서만 보인다. 누른 순간에 켜야 아이폰의 허용 창이 뜬다
+    mTilt.hidden = typeof window.DeviceOrientationEvent === 'undefined';
+    mTilt.addEventListener('click', () => {
+      close();
+      if (G.tilt.state() === 'on') { G.tilt.disable(); mTilt.textContent = '기울이기 조작 꺼짐'; mTilt.setAttribute('aria-pressed', 'false'); return; }
+      mTilt.textContent = '기울이기 확인 중…';
+      G.tilt.enable(window).then((state) => {
+        mTilt.textContent = state === 'on' ? '기울이기 조작 켜짐' : '기울이기 조작 꺼짐';
+        mTilt.setAttribute('aria-pressed', String(state === 'on'));
+        note(state === 'on' ? '기울이기' : '기울이기가 안 돼요',
+          state === 'on' ? '구슬 미로판 앞에 서서 폰을 기울이면 판이 그쪽으로 기울어요. 한 번 기울인 뒤에는 폰을 바로 세워 주세요.'
+            : '이 화면에서는 폰의 기울기를 읽을 수 없어요(Claude 앱 안에서는 안 돼요). 화살표 블록을 쳐서 기울여 주세요.');
+      });
+    });
     $('mRetry').addEventListener('click', () => { if (!ended()) setProg(G.st.lv); close(); });
     $('mStages').addEventListener('click', () => { openStages(); close(); });
     $('hintMore').addEventListener('click', showHint);
@@ -1076,6 +1220,7 @@
     // 브라우저는 사용자가 화면을 누른 뒤에만 소리를 허용한다. 어떤 누름이든 그때 소리를 깨운다
     for (const t of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(t, () => Sound.unlock(), { passive: true });
     $('again').addEventListener('click', () => setProg(0));
+    $('endStages').addEventListener('click', openStages);
     $('pickH').addEventListener('click', () => pickRole('h'));
     $('pickL').addEventListener('click', () => pickRole('l'));
     $('copyLink').addEventListener('click', () => {
@@ -1087,6 +1232,11 @@
     });
   }
 
+  /** 힌트 카드 자리에 알림 한 줄을 띄운다(닫기만 있음). */
+  function note(title, text) {
+    $('hintNo').textContent = title; $('hintText').textContent = text;
+    $('hintMore').hidden = true; $('hint').hidden = false;
+  }
   /** 힌트를 한 줄씩 보여 준다. 부를 때마다 다음 힌트로 넘어가고, 마지막 힌트에서 멈춘다. */
   function showHint() {
     const hints = LEVELS[G.st.lv].hints, i = Math.min(G.hintNo, hints.length - 1);
@@ -1131,6 +1281,7 @@
     if (document.fonts && document.fonts.load) {
       const txt = LEVELS.map((l) => l.signs.map((s) => s.text).join('')).join('') + '나래가 타고 있어 못 뛰어요 뭉치만 켤 칠 수 있어요'
         + Object.values(CALM_SAY).join('') + '①②③④⑤⑥번은 켠다 끈다 같다 다르다 켜는 블록은 모두 개 것 중 맨 앞 뒤 블록끼리는 이웃하지 않는다 나머지 단서는 에게 있어요'
+        + Object.values(Guard.NAME).join('') + '구슬을 구멍에 넣어 봐 판 속은 에게만 보여요 방향을 불러 주세요 그림자를 같은 색 발판에 세워 줘 내 짝꿍 문지기 넷을 모두 달래 주렴 단서 쪽지 장을 숨겨 뒀단다 빛을 비춰 모으고 종을 치렴 데굴 잘했어 스르륵 좋은 밤이야 잘 가렴 ?'
         + '나래가 타고 있어 못 밀어요 진짜 열쇠를 문에 대 보렴 는 가짜 아니면 맨 끝에 있다 있지 않다 바로 옆에 홀수 짝수 보다 앞에 뒤에 줍기 놓기 '
         + '지금 0123456789 저울에 딱 만큼! 얼마인지는 말했어 노래는 들려요 높낮이를 알려 주세요 눈을 모두 감겨 쿨쿨 살금살금 지나가요 짹 잘 불렀어요 정답 지나가렴 좋아 앗 처음부터 다시 땡 문제가 바뀌었어요 ♪';
       document.fonts.load(`13px "Gowun Dodum"`, txt).catch(() => {});
@@ -1146,6 +1297,9 @@
     };
     requestAnimationFrame(frame);
   }
+
+  // 폰 기울이기(선택 조작): 미로판 앞에서 기울인 방향을 다음 프레임의 입력으로 넘긴다
+  G.tilt = Tilt.make({ onTilt: (dir) => { G.tiltDir = dir; } });
 
   // 새 버전이 게시되어 페이지가 다시 열려도 고른 캐릭터와 진행도는 이어 간다
   window.__game = G;   // 자동 검증에서 상태를 읽는 용도

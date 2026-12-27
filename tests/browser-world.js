@@ -34,6 +34,18 @@ const SCENES = [
   { name: 's14-start', lv: 14, role: 'h', vp: [844, 390], setup: () => { stand({ h: [8, 11], l: [11, 11] }); } },
   { name: 's14-swap', lv: 14, role: 'l', vp: [390, 760], setup: () => { const G = window.__game; G.st.items[0].holder = 'l'; G.st.items[1].holder = 'h'; G.st.crates[0].tx = 12; stand({ h: [17, 11], l: [14, 8] }); } },
   { name: 's15-keys', lv: 15, role: 'h', vp: [390, 760], setup: () => { const G = window.__game; G.st.items[0].holder = 'h'; stand({ h: [11, 11], l: [16, 11] }); } },
+  { name: 's16-board', lv: 16, role: 'h', vp: [390, 760], setup: () => { const G = window.__game; stand({ h: [10, 11], l: [6, 11] }); Core.tiltTube(Core.LEVELS[15], G.st, 0, 3); } },
+  { name: 's16-board-w', lv: 16, role: 'l', vp: [844, 390], setup: () => { stand({ h: [24, 11], l: [28, 11] }); } },
+  { name: 's17-blind-h', lv: 17, role: 'h', vp: [390, 760], setup: () => { stand({ h: [12, 11], l: [15, 11] }); } },
+  { name: 's17-blind-l', lv: 17, role: 'l', vp: [390, 760], setup: () => { stand({ h: [12, 11], l: [15, 11] }); } },
+  { name: 's18-room1', lv: 18, role: 'h', vp: [844, 390], setup: () => { const G = window.__game; G.st.shadows[0].x = 14 * 32; stand({ h: [7, 12], l: [4, 12] }); } },
+  { name: 's18-boss-h', lv: 18, role: 'h', vp: [390, 760], setup: () => { const G = window.__game; G.st.shadows[3].x = 60 * 32; stand({ h: [55, 12], l: [58, 12] }); } },
+  { name: 's18-boss-l', lv: 18, role: 'l', vp: [390, 760], setup: () => { const G = window.__game; G.st.shadows[2].x = 54 * 32; stand({ h: [55, 12], l: [58, 12] }); } },
+  { name: 's19-clue', lv: 19, role: 'l', vp: [390, 760], setup: () => { const G = window.__game; G.st.items[0].holder = 'l'; stand({ h: [9, 11], l: [11, 8] }); } },
+  { name: 's19-owl', lv: 19, role: 'h', vp: [844, 390], setup: () => { const G = window.__game; G.st.items[0].holder = 'l'; G.st.items[1].used = true; stand({ h: [49, 11], l: [45, 11] }); } },
+  { name: 's20-night', lv: 20, role: 'h', vp: [844, 390], setup: () => { const G = window.__game; G.st.mono[0] = 1; G.st.mono[1] = 1; stand({ h: [70, 11], l: [66, 11] }); } },
+  { name: 's20-start', lv: 20, role: 'l', vp: [390, 760], setup: () => { stand({ h: [12, 11], l: [15, 11] }); } },
+  { name: 's20-done', lv: 20, role: 'l', vp: [390, 760], setup: () => { const G = window.__game; G.st.mono = G.st.mono.map(() => 3); stand({ h: [74, 11], l: [76, 11] }); } },
   { name: 's15-scale', lv: 15, role: 'l', vp: [844, 390], setup: () => { const G = window.__game; G.st.mono[1] = 1; G.st.items[0].holder = 'l'; G.st.items[4].holder = 'h'; G.st.crates[0].tx = 33; stand({ h: [35, 11], l: [31, 11] }); } },
 ];
 
@@ -108,6 +120,51 @@ const SCENES = [
     console.log('종(틀린 답):', JSON.stringify(rid));
     if (rid.tries !== 1) errors.push('종을 쳐도 틀린 횟수가 늘지 않음');
     await ctx.close();
+
+    // 기울이기(선택 조작): 메뉴에서 켜고, 센서 값을 흉내 내어 넣으면 판이 기운다. 값이 안 오는 곳에서는 '안 됨'으로 알린다
+    const t16 = await open(16, [390, 760]);
+    await t16.page.click('#pickH'); await sleep(200);
+    await t16.page.evaluate(() => stand({ h: [12, 11] })); await sleep(200);
+    const feed = (beta, gamma) => t16.page.evaluate(([b, g]) => window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { beta: b, gamma: g })), [beta, gamma]);
+    await t16.page.click('#bm'); await t16.page.click('#mTilt'); await sleep(300);
+    await feed(45, 0); await sleep(1500);
+    const on = await t16.page.evaluate(() => ({ label: document.getElementById('mTilt').textContent, note: document.getElementById('hintText').textContent.slice(0, 24) }));
+    await t16.page.click('#hintClose');
+    await feed(20, 0); await sleep(300);                           // 위(멀리)로 기울임 → 구슬이 위로
+    const up = await t16.page.evaluate(() => ({ n: window.__game.st.tubes[0].n, orb: window.__game.st.tubes[0].orbs[0] }));
+    await feed(22, 0); await sleep(150);                           // 기울인 채로는 다시 안 굴러감
+    await feed(45, 0); await sleep(150); await feed(45, -25); await sleep(300);   // 바로 세웠다가 왼쪽으로
+    const left = await t16.page.evaluate(() => ({ n: window.__game.st.tubes[0].n, orb: window.__game.st.tubes[0].orbs[0] }));
+    console.log('기울이기:', JSON.stringify(on), '위', JSON.stringify(up), '왼쪽', JSON.stringify(left));
+    if (!(on.label === '기울이기 조작 켜짐' && up.n === 1 && up.orb.y === 1 && left.n === 2 && left.orb.x === 1)) errors.push('기울이기 입력으로 판이 기울지 않음');
+    await t16.page.screenshot({ path: `${out}/tilt-on.png` });
+    await t16.ctx.close();
+    const t17 = await open(17, [390, 760]);                          // 값이 오지 않는 곳(Claude 앱 안과 같은 상황)
+    await t17.page.click('#pickH'); await sleep(200);
+    await t17.page.click('#bm'); await t17.page.click('#mTilt'); await sleep(1900);
+    const off = await t17.page.evaluate(() => ({ label: document.getElementById('mTilt').textContent, note: document.getElementById('hintNo').textContent }));
+    console.log('기울이기(값이 안 올 때):', JSON.stringify(off));
+    if (!(off.label === '기울이기 조작 꺼짐' && off.note === '기울이기가 안 돼요')) errors.push('기울이기가 안 되는 곳에서 알림이 뜨지 않음');
+    await t17.ctx.close();
+
+    // 엔딩: 마지막 스테이지 다음에는 엔딩 화면이 뜨고, 거기서 스테이지를 고를 수 있다
+    const end = await open(21, [390, 760]);
+    await end.page.click('#pickL').catch(() => {}); await sleep(300);
+    const e1 = await end.page.evaluate(() => ({ ending: !document.getElementById('ending').hidden, title: document.querySelector('#ending h2').textContent, lv: window.__game.prog.lv }));
+    await end.page.screenshot({ path: `${out}/ending.png` });
+    console.log('엔딩:', JSON.stringify(e1));
+    await end.ctx.close();
+    const fin = await open(20, [844, 390]);                          // 마지막 스테이지를 실제로 끝내 본다(출구에 둘 다 세움)
+    await fin.page.click('#pickH'); await sleep(200);
+    await fin.page.evaluate(() => { const G = window.__game; G.st.mono = G.st.mono.map(() => 3); stand({ h: [81, 11], l: [82, 11] }); });
+    await sleep(3200);
+    const e2 = await fin.page.evaluate(() => ({ ending: !document.getElementById('ending').hidden, lv: window.__game.prog.lv }));
+    await fin.page.screenshot({ path: `${out}/ending-w.png` });
+    await fin.page.click('#endStages'); await sleep(200);
+    const grid = await fin.page.locator('#stGrid button:not([disabled])').count();
+    console.log('마지막 스테이지 뒤:', JSON.stringify(e2), '고를 수 있는 스테이지', grid);
+    if (!(e2.ending && e2.lv === 20 && grid === 20)) errors.push('마지막 스테이지 뒤 엔딩·스테이지 고르기가 맞지 않음');
+    await fin.ctx.close();
   }
 
   // 두 기기(로컬 중계 서버가 있을 때만): 새 장치가 짝꿍 기기에 전해지는지
@@ -172,6 +229,22 @@ const SCENES = [
     const d12 = await Promise.all([A.page, B.page].map((p) => p.evaluate(() => { const it = window.__game.st.items[2]; return [it.holder, Math.round(it.x)]; })));
     console.log('두 기기 12스테이지 열쇠: 버튼', JSON.stringify(btn1), '→', JSON.stringify(btn2), '든 사람', k12.join('/'), '놓은 뒤', JSON.stringify(d12));
     if (!(btn1.text === '줍기' && !btn1.hidden && btn2.text === '놓기' && k12[0] === 'l' && k12[1] === 'l' && d12[0][0] === null && d12[0][1] === d12[1][1])) errors.push('아이템 줍기·놓기가 두 기기에서 맞지 않음');
+    // 16스테이지: 뭉치가 ▲ 블록을 친다 → 나래 기기에서도 구슬이 굴러가고 소리가 난다
+    await A.page.click('#bm'); await A.page.click('#mStages'); await A.page.click('#stGrid button:nth-child(16)'); await sleep(1200);
+    for (const p of [A.page, B.page]) await p.evaluate(() => { window.__plays.length = 0; });
+    await A.page.evaluate(() => stand({ h: [10, 11] })); await sleep(300);
+    await A.page.keyboard.down(' '); await sleep(260); await A.page.keyboard.up(' '); await sleep(1000);
+    const t16 = await Promise.all([A.page, B.page].map((p) => p.evaluate(() => ({ lv: window.__game.prog.lv, orb: window.__game.st.tubes[0].orbs[0], rolls: window.__plays.filter((e) => e.startsWith('roll')).length }))));
+    console.log('두 기기 16스테이지 구슬:', JSON.stringify(t16[0]), '/', JSON.stringify(t16[1]));
+    if (!(t16[0].orb.y === 1 && t16[1].orb.y === 1 && t16[0].rolls >= 1 && t16[1].rolls >= 1)) errors.push('구슬 미로판이 짝꿍 기기에 전해지지 않음');
+    // 18스테이지: 뭉치가 오른쪽으로 걷는다 → 나래 기기에서도 뭉치의 그림자가 왼쪽으로 간다
+    await B.page.click('#bm'); await B.page.click('#mStages'); await B.page.click('#stGrid button:nth-child(18)'); await sleep(1200);
+    const sx0 = await B.page.evaluate(() => window.__game.st.shadows[0].x);
+    await A.page.keyboard.down('ArrowRight'); await sleep(1200); await A.page.keyboard.up('ArrowRight'); await sleep(800);
+    const s18 = await Promise.all([A.page, B.page].map((p) => p.evaluate(() => Math.round(window.__game.st.shadows[0].x))));
+    console.log('두 기기 18스테이지 그림자 x:', Math.round(sx0), '→', s18.join(' / '));
+    if (!(s18[0] < sx0 - 60 && Math.abs(s18[0] - s18[1]) < 6)) errors.push('그림자가 짝꿍 기기에 전해지지 않음');
+    await B.page.screenshot({ path: `${out}/duo18-b.png` });
     await A.ctx.close(); await B.ctx.close();
   }
 
