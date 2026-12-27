@@ -1,0 +1,1729 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>뭉치와 나래</title>
+<meta name="claude:search" content="둘이서 각자 폰으로 접속해 함께 깨는 2인 협동 횡스크롤 퍼즐 점프 게임. 무거운 뭉치와 가벼운 나래 중 하나를 골라, 스위치를 쳐서 다리를 뒤집고, 내 화면에만 보이는 길과 비밀 조합을 말로 알려 주며 다섯 스테이지를 지나간다. 종이를 오려 겹친 듯한 해 질 녘 풍경에 겨자색과 산호색 두 주인공이 나온다. 협동 플랫포머, 2인용 퍼즐 액션, co-op platformer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* 종이를 오려 겹친 해 질 녘 무대. 어두운 청록 하늘 위에서 겨자색(뭉치)·산호색(나래) 두 주인공만 밝다. 한 가지 세계라 테마는 하나만 쓴다. */
+  --sky:#17293a; --dusk:#3d6170; --ink:#0f1b25; --paper:#f4ecd9; --mung:#eaa83f; --narae:#f0706b; --mint:#84dcc0; --glow:#ffe7a3;
+  --display:"Bagel Fat One","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  --body:"Gowun Dodum","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--sky);color:var(--paper);font-family:var(--body);font-size:16px;line-height:1.5;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+button:focus-visible{outline:3px solid var(--glow);outline-offset:3px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+
+<style>
+#app{position:relative;height:100%;display:grid;grid-template-rows:minmax(0,1fr) auto}
+#stage{position:relative;min-height:0;overflow:hidden}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#hud{position:absolute;top:10px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none}
+.chip{background:rgba(15,27,37,.78);border-radius:999px;padding:6px 12px;font-size:13px;line-height:1.3;display:flex;align-items:center;gap:7px;min-width:0}
+.chip b{font-family:var(--display);font-weight:400;font-size:15px;color:var(--glow);flex:none}
+.chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:#7d8b95;flex:none}
+.dot.on{background:var(--mint)}
+#hud .right{display:flex;gap:6px;align-items:center;pointer-events:auto;flex:none}
+#bm{width:36px;height:32px;border-radius:999px;background:rgba(15,27,37,.78);font-size:20px;line-height:1}
+#menu{position:absolute;top:50px;right:12px;background:var(--paper);color:var(--ink);border-radius:14px;padding:6px;display:grid;gap:2px;box-shadow:0 8px 0 rgba(0,0,0,.25);z-index:5}
+#menu button{padding:11px 14px;text-align:left;border-radius:10px;font-size:15px}
+#menu button:active{background:rgba(15,27,37,.12)}
+#banner{position:absolute;left:0;right:0;top:24%;text-align:center;pointer-events:none;opacity:0;transform:translateY(8px);transition:opacity .35s,transform .35s}
+#banner.show{opacity:1;transform:none}
+#banner small{display:block;font-size:14px;letter-spacing:.18em;color:var(--glow)}
+#banner strong{display:block;font-family:var(--display);font-weight:400;font-size:clamp(28px,8vw,44px);line-height:1.15;text-shadow:0 4px 0 rgba(15,27,37,.55);text-wrap:balance;padding:0 16px}
+</style>
+<div id="stage">
+  <canvas id="cv" aria-label="게임 화면"></canvas>
+  <div id="hud">
+    <div class="chip"><b id="hudNo">1 / 3</b><span id="hudName">먼저 가, 잡아 줄게</span></div>
+    <div class="right">
+      <div class="chip"><i class="dot" id="netDot"></i><span id="netText">혼자 연습</span></div>
+      <button id="bm" aria-label="메뉴" aria-expanded="false">⋯</button>
+    </div>
+  </div>
+  <div id="menu" hidden>
+    <button id="mSpawn">시작 자리로 돌아가기</button>
+    <button id="mRole">캐릭터 다시 고르기</button>
+    <button id="mReset">1스테이지부터 다시</button>
+  </div>
+  <div id="banner" aria-live="polite"><small id="banSmall"></small><strong id="banBig"></strong></div>
+</div>
+
+<style>
+#pad{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;padding:12px 16px 18px;background:var(--ink);touch-action:none}
+#dpad{display:grid;grid-template-columns:1fr 1fr;gap:4px;width:172px;height:84px;touch-action:none}
+#dpad i{display:grid;place-items:center;background:#22394a;border-radius:18px 6px 6px 18px;font-style:normal;font-size:26px;color:var(--paper);transition:background .08s,transform .08s}
+#dpad i+i{border-radius:6px 18px 18px 6px}
+#dpad i.on{background:var(--mint);color:var(--ink);transform:translateY(2px)}
+.acts{display:flex;align-items:flex-end;gap:10px}
+#bj{width:92px;height:92px;border-radius:50%;background:var(--paper);color:var(--ink);font-family:var(--display);font-size:22px;box-shadow:0 6px 0 #b9ad92;touch-action:none;transition:transform .06s,box-shadow .06s}
+#bj.on{transform:translateY(5px);box-shadow:0 1px 0 #b9ad92}
+#bs{height:56px;padding:0 16px;border-radius:16px;background:#22394a;font-size:12px;line-height:1.25;touch-action:none}
+#bs b{display:block;font-family:var(--display);font-weight:400;font-size:16px}
+@media (orientation:landscape) and (max-height:560px){
+  #app{display:block}
+  #stage{position:absolute;inset:0}
+  #pad{position:absolute;left:0;right:0;bottom:0;background:none;pointer-events:none;padding:10px 20px 14px}
+  #pad>*{pointer-events:auto}
+  #dpad i{background:rgba(34,57,74,.78)}
+  #bj{width:84px;height:84px;opacity:.94}
+  #banner{top:14%}
+  #banner strong{font-size:30px}
+}
+</style>
+<div id="pad">
+  <div id="dpad" role="group" aria-label="왼쪽·오른쪽 이동"><i id="bl" aria-hidden="true">◀</i><i id="br" aria-hidden="true">▶</i></div>
+  <div class="acts">
+    <button id="bs" hidden>바꾸기<b id="bsName">나래</b></button>
+    <button id="bj" aria-label="점프">점프</button>
+  </div>
+</div>
+
+<style>
+.cover{position:absolute;inset:0;z-index:10;display:grid;place-items:center;padding:20px 16px;overflow:auto;background:linear-gradient(180deg,#17293a,#3d6170)}
+.card-wrap{width:min(100%,440px);display:grid;gap:16px}
+#lobby h1{font-family:var(--display);font-weight:400;font-size:clamp(40px,13vw,60px);line-height:1;margin:0;letter-spacing:-.01em}
+#lobby h1 .m{color:var(--mung)} #lobby h1 .n{color:var(--narae)} #lobby h1 .w{font-size:.55em;vertical-align:.25em;margin:0 .12em;color:var(--paper)}
+#lobby p{margin:0;font-size:15px;max-width:34em}
+.picks{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pick{display:grid;gap:6px;justify-items:start;text-align:left;padding:14px 12px 12px;border-radius:18px;background:var(--paper);color:var(--ink);box-shadow:0 6px 0 rgba(15,27,37,.45);transition:transform .08s,box-shadow .08s}
+.pick:active{transform:translateY(4px);box-shadow:0 2px 0 rgba(15,27,37,.45)}
+.pick svg{width:64px;height:56px;display:block}
+.pick strong{font-family:var(--display);font-weight:400;font-size:24px;line-height:1.1}
+.pick span{font-size:13px;line-height:1.4}
+.pick em{font-style:normal;font-size:12px;border-radius:999px;padding:2px 9px;background:var(--ink);color:var(--paper)}
+.pick[disabled]{opacity:.5;box-shadow:none;cursor:default}
+#lobbyStatus{font-size:14px;display:flex;gap:8px;align-items:baseline}
+#lobbyStatus .dot{transform:translateY(-1px)}
+#invite{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;font-size:14px}
+#invite b{font-family:var(--display);font-weight:400;font-size:20px;letter-spacing:.12em;color:var(--glow)}
+#copyLink{padding:8px 14px;border-radius:999px;background:var(--paper);color:var(--ink);font-size:14px}
+#lobby .how{font-size:13px;color:#c9d6d8;border-top:1px solid rgba(244,236,217,.22);padding-top:12px}
+#ending h2{font-family:var(--display);font-weight:400;font-size:clamp(34px,10vw,48px);line-height:1.1;margin:0;color:var(--glow);text-wrap:balance}
+#ending p{margin:0}
+.go{justify-self:start;padding:12px 20px;border-radius:999px;background:var(--paper);color:var(--ink);font-family:var(--display);font-size:18px;box-shadow:0 5px 0 rgba(15,27,37,.45)}
+</style>
+<section id="lobby" class="cover" aria-labelledby="ttl">
+  <div class="card-wrap">
+    <h1 id="ttl"><span class="m">뭉치</span><span class="w">와</span><span class="n">나래</span></h1>
+    <p>혼자서는 못 지나가는 길을 둘이 발맞춰 건너는 협동 게임이에요. 각자 폰에서 캐릭터를 하나씩 고르세요. 두 화면이 서로 다르게 보일 때가 있으니, 보이는 것을 말로 알려 주세요.</p>
+    <div class="picks">
+      <button class="pick" id="pickH" data-role="h">
+        <svg viewBox="0 0 64 56" aria-hidden="true"><ellipse cx="32" cy="51" rx="22" ry="3.5" fill="#0f1b25" opacity=".18"/><rect x="8" y="14" width="48" height="36" rx="14" fill="#eaa83f"/><path d="M8 38h48v0a14 12 0 0 1-14 12H22A14 12 0 0 1 8 38z" fill="#c98a2b"/><circle cx="27" cy="30" r="3.4" fill="#0f1b25"/><circle cx="43" cy="30" r="3.4" fill="#0f1b25"/><path d="M31 37q4 3 8 0" stroke="#0f1b25" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>
+        <strong>뭉치</strong>
+        <span>무겁고 든든해요. 넓은 발판을 누르고, 나래를 머리에 태워요.</span>
+        <em id="tagH">고르기</em>
+      </button>
+      <button class="pick" id="pickL" data-role="l">
+        <svg viewBox="0 0 64 56" aria-hidden="true"><ellipse cx="32" cy="51" rx="14" ry="3" fill="#0f1b25" opacity=".18"/><path d="M12 30l12-7v14zM52 30l-12-7v14z" fill="#f7aaa5"/><path d="M32 6c9 9 13 20 13 29a13 15 0 0 1-26 0c0-9 4-20 13-29z" fill="#f0706b"/><circle cx="28" cy="31" r="3" fill="#0f1b25"/><circle cx="39" cy="31" r="3" fill="#0f1b25"/><path d="M30 38q3.5 2.6 7 0" stroke="#0f1b25" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+        <strong>나래</strong>
+        <span>가볍고 날쌔요. 높이 뛰고, 점프를 꾹 누르면 천천히 내려와요.</span>
+        <em id="tagL">고르기</em>
+      </button>
+    </div>
+    <div id="lobbyStatus"><i class="dot" id="lobbyDot"></i><span id="lobbyText">같이 할 사람이 이 페이지를 열면 자동으로 연결돼요. 혼자서도 두 캐릭터를 번갈아 조작해 연습할 수 있어요.</span></div>
+    <div id="invite" hidden><span>방 코드 <b id="roomCode"></b></span><button id="copyLink">초대 링크 보내기</button></div>
+    <p class="how">조작: 왼쪽 아래 ◀ ▶ 로 이동, 오른쪽 아래 버튼으로 점프. 스위치 블록은 밑에서 뛰어 머리로 쳐요. 둘 다 출구에 서면 다음 스테이지로 넘어가요. 키보드는 방향키와 스페이스.</p>
+  </div>
+</section>
+<section id="ending" class="cover" hidden>
+  <div class="card-wrap">
+    <h2>끝까지 왔어요</h2>
+    <p>둘이 발을 맞춰 모든 스테이지를 지났어요.</p>
+    <button class="go" id="again">처음부터 다시</button>
+  </div>
+</section>
+
+</div>
+
+<script id="core">
+/**
+ * Core — 뭉치와 나래의 게임 규칙 (DOM·네트워크와 무관한 순수 로직).
+ *
+ * 목적: 두 캐릭터의 물리, 장치(발판·문·다리·승강기·스위치 블록), 스테이지 클리어 판정.
+ * 한 프레임 흐름: 입력 → step() → 상태(state) 변경 → 화면은 state만 읽어 그림.
+ *
+ * 두 기기 원칙: 각 기기는 자기 캐릭터와 자기 스위치만 계산해 알려 준다.
+ *   문·다리·승강기는 발판과 스위치 상태에서 정해지므로 두 기기가 각자 계산해도 같아진다.
+ *
+ * 예제:
+ *   const st = Core.newState(0);                       // 1스테이지
+ *   Core.step(st, { h: { r: true }, l: {} }, { h: 'local', l: 'local' });
+ *   st.chars.h.x;                                      // 뭉치가 오른쪽으로 조금 이동
+ */
+const Core = (() => {
+  'use strict';
+
+  const T = 32;            // 타일 한 칸(px)
+  const DT = 1 / 60;       // 고정 시간 간격(초) — 기기 성능과 무관하게 같은 물리
+  const G = 1700;          // 중력(px/s²)
+  const MAX_FALL = 760;
+  const COYOTE = 0.09;     // 발이 떨어진 뒤에도 점프를 받아 주는 시간
+  const BUFFER = 0.12;     // 착지 직전 누른 점프를 기억하는 시간
+  const JUMP_CUT = 0.45;   // 점프 버튼을 일찍 떼면 낮게 뜀
+  const HEAD_BOOST = 1.15; // 뭉치 머리 위에서 뛰면 더 높이
+  const LIFT_SPEED = 64;   // 승강기 속도(px/s)
+
+  /** 캐릭터 제원. h = 뭉치(무거움), l = 나래(가벼움). */
+  const CHAR = {
+    h: { w: 26, h: 24, speed: 140, jump: 520, glide: 0 },
+    l: { w: 18, h: 28, speed: 165, jump: 620, glide: 85 },
+  };
+  const ROLES = ['h', 'l'];
+  const other = (r) => (r === 'h' ? 'l' : 'h');
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+  /**
+   * 지도 한 줄 만들기. 지정하지 않은 칸은 빈칸('.').
+   * @param {number} w 줄 길이
+   * @param {...Array} parts [시작 열, 문자열, 반복 횟수(선택)]
+   * @returns {string}
+   * 예: R(8, [2, 'H'], [4, '#', 3]) → '..H.###.'
+   */
+  function R(w, ...parts) {
+    const a = new Array(w).fill('.');
+    for (const [col, str, n] of parts) {
+      const t = n ? str.repeat(n) : str;
+      for (let i = 0; i < t.length; i++) a[col + i] = t[i];
+    }
+    return a.join('');
+  }
+  /** 같은 줄을 n번 반복. */
+  const rows = (n, line) => new Array(n).fill(line);
+
+  /**
+   * 스테이지 정의.
+   * 지도 문자:
+   *   # 땅   . 빈칸   H/L 시작점   E 출구
+   *   소문자 = 발판, 대문자 = 문(gate)·다리(bridge) 칸
+   *   1~9 = 스위치 블록(아래에서 머리로 치면 켜짐/꺼짐, 주인만 가능)
+   *   % = 뭉치 화면에만 보이는 땅   & = 나래 화면에만 보이는 땅   (둘 다 실제로는 단단함)
+   *   ? = 뭉치 화면에만 그려지는 가짜 땅   ! = 나래 화면에만 그려지는 가짜 땅   (실제로는 비어 있음)
+   * plates: 누가 밟을 수 있나('any' | 'h' | 'l'),  switches: 스위치 주인('h' | 'l')
+   * links / lifts 의 연결 규칙(문은 열림, 다리는 놓임, 승강기는 올라감을 '켜짐'이라 한다):
+   *   code가 있으면 → 적힌 스위치들이 이번 판의 조합과 모두 같을 때만 켜짐
+   *   xor가 있으면 → 적힌 것 중 켜진 개수가 홀수면 base의 반대, 짝수면 base (칠 때마다 뒤집히는 장치)
+   *   둘 다 없으면 → off 중 하나라도 켜져 있으면 꺼짐 → on 중 하나라도 켜져 있으면 켜짐 → 아니면 base
+   * lifts: tx 열, w 폭, rest/top = 윗면이 닿는 타일 행의 위쪽 모서리(꺼짐/켜짐 위치).
+   * 주의: 문을 여는 발판은 그 문에서 2칸 이상 떼어 놓는다(붙어 있으면 혼자 밟고 지나갈 수 있음).
+   */
+  const DEFS = [
+    {
+      name: '먼저 가, 잡아 줄게',
+      map: [
+        '..................#............#........',
+        '..................#............#........',
+        '..................#............#........',
+        '..................#............#........',
+        '..................#............#........',
+        '..................#............#........',
+        '..................#............#........',
+        '..................#............#........',
+        '..................A............C........',
+        '..H.L...##....a...A...b...cc...C..d.EE..',
+        '########################################',
+        '########################################',
+      ],
+      plates: { a: 'any', b: 'any', c: 'h', d: 'any' },
+      links: { A: { kind: 'gate', on: 'ab' }, C: { kind: 'gate', on: 'cd' } },
+      signs: [
+        { tx: 13, ty: 6, text: '발판을 밟고 있는 동안만 문이 열려요' },
+        { tx: 26, ty: 6, text: '넓은 발판은 뭉치만 누를 수 있어요' },
+      ],
+    },
+    {
+      // 딸깍 다리: 스위치는 친 채로 남는다. 1번은 첫 다리를 놓지만 (처음엔 놓여 있던) 셋째 다리를 접고, 3번이 그것을 되돌린다.
+      name: '딸깍, 다리가 뒤집혀',
+      map: [
+        ...rows(8, R(50)),
+        R(50, [20, '2']),
+        R(50, [6, '1'], [34, '3']),
+        R(50),
+        R(50, [2, 'H'], [4, 'L'], [47, 'EE']),
+        R(50, [0, '#', 10], [10, 'A', 7], [17, '#', 7], [24, 'B', 7], [31, '#', 7], [38, 'C', 7], [45, '#', 5]),
+        R(50, [0, '#', 10], [17, '#', 7], [31, '#', 7], [45, '#', 5]),
+      ],
+      switches: { 1: 'h', 2: 'l', 3: 'h' },
+      links: {
+        A: { kind: 'bridge', xor: '1' },
+        B: { kind: 'bridge', xor: '2' },
+        C: { kind: 'bridge', base: true, xor: '13' },
+      },
+      signs: [
+        { tx: 5, ty: 5, text: '블록을 밑에서 머리로 치면 켜진 채로 남아요' },
+        { tx: 20, ty: 4, text: '블록 밑의 점은 뒤집히는 다리예요. 채워지면 놓인 상태' },
+      ],
+    },
+    {
+      // 서로 다른 화면: 허공의 디딤돌은 뭉치 화면에만 보이고(나래가 건넘), 널빤지 다리의 가짜 칸은 뭉치 화면에만 진짜처럼 보인다.
+      name: '내 눈에만 보여',
+      map: [
+        ...rows(7, R(56)),
+        R(56, [13, '%%']),
+        R(56, [29, '1']),
+        R(56, [18, '%%']),
+        R(56, [10, '%%']),
+        R(56, [2, 'H'], [4, 'L'], [52, 'EE']),
+        R(56, [0, '#', 8], [8, 'K', 18], [26, '#', 8], [34, '##?##??#?##??#'], [48, '#', 8]),
+        R(56, [0, '#', 8], [26, '#', 8], [48, '#', 8]),
+      ],
+      switches: { 1: 'l' },
+      links: { K: { kind: 'bridge', xor: '1' } },
+      signs: [
+        { tx: 4, ty: 7, for: 'h', text: '허공의 디딤돌이 보이나요? 나래에게 알려 주세요' },
+        { tx: 4, ty: 7, for: 'l', text: '디딤돌이 안 보여요. 뭉치가 보고 알려 줄 거예요' },
+        { tx: 30, ty: 5, for: 'l', text: '진짜 널빤지만 보여요. 뭉치에게 알려 주세요' },
+        { tx: 30, ty: 5, for: 'h', text: '널빤지 몇 개는 가짜예요. 나래에게 물어보세요' },
+      ],
+    },
+    {
+      // 비밀 조합: 스위치는 주인만 켤 수 있고, 조합은 짝꿍 화면에만 적혀 있다. 셋째 자물쇠의 9번은 뭉치 머리를 밟아야 닿는다.
+      name: '비밀 조합',
+      map: [
+        ...rows(6, R(54, [16, '#'], [30, '#'], [48, '#'])),
+        R(54, [16, '#'], [30, '#'], [43, '9'], [48, '#']),
+        R(54, [16, '#'], [30, '#'], [48, '#']),
+        R(54, [16, '#'], [22, '4'], [24, '5'], [26, '6'], [30, '#'], [48, '#']),
+        R(54, [8, '1'], [10, '2'], [12, '3'], [16, '#'], [30, '#'], [35, '7'], [38, '8'], [48, '#']),
+        R(54, [16, 'A'], [30, 'B'], [48, 'C']),
+        R(54, [2, 'H'], [4, 'L'], [16, 'A'], [30, 'B'], [48, 'C'], [51, 'EE']),
+        ...rows(2, R(54, [0, '#', 54])),
+      ],
+      switches: { 1: 'h', 2: 'h', 3: 'h', 4: 'l', 5: 'l', 6: 'l', 7: 'h', 8: 'h', 9: 'l' },
+      links: {
+        A: { kind: 'gate', code: '123' },
+        B: { kind: 'gate', code: '456' },
+        C: { kind: 'gate', code: '789' },
+      },
+      signs: [
+        { tx: 10, ty: 5, for: 'l', code: 'A', show: '123', text: '뭉치 블록을 이렇게' },
+        { tx: 10, ty: 5, for: 'h', text: '조합은 나래 화면에 있어요' },
+        { tx: 24, ty: 4.5, for: 'h', code: 'B', show: '456', text: '나래 블록을 이렇게' },
+        { tx: 24, ty: 4.5, for: 'l', text: '조합은 뭉치 화면에 있어요' },
+        { tx: 36, ty: 4, for: 'l', code: 'C', show: '78', text: '뭉치 블록을 이렇게' },
+        { tx: 36, ty: 4, for: 'h', code: 'C', show: '9', text: '높은 나래 블록을 이렇게' },
+      ],
+    },
+    {
+      // 엇갈린 다리: 지붕 밑이라 나래도 다리가 있어야 건넌다. 다리 P·Q·R은 스위치 둘씩에 걸려 있어 흩어졌다 모여야 풀린다.
+      // (가능한 연결을 모두 따져 '최소 5번은 쳐야 하고 막다른 길이 없는' 것을 골랐다 — tests의 analyze 참고)
+      // 마지막 디딤돌 계단은 나래 화면에만 보인다.
+      name: '엇갈린 다리',
+      map: [
+        ...rows(5, R(66, [12, '#', 7], [24, '#', 7], [38, '#', 7])),
+        R(66, [12, '#', 7], [24, '#', 7], [38, '#', 7], [62, 'EE']),
+        ...rows(2, R(66, [12, '#', 7], [24, '#', 7], [38, '#', 7], [57, '#', 9])),
+        R(66, [12, '#', 7], [24, '#', 7], [38, '#', 7], [54, '&&'], [57, '#', 9]),
+        R(66, [12, '#', 7], [24, '#', 7], [38, '#', 7], [57, '#', 9]),
+        R(66, [8, '2'], [12, '#', 7], [24, '#', 7], [35, '4'], [38, '#', 7], [51, '&&'], [57, '#', 9]),
+        R(66, [4, '1'], [12, '#', 7], [24, '#', 7], [33, '3'], [38, '#', 7], [57, '#', 9]),
+        R(66, [48, '&&'], [57, '#', 9]),
+        R(66, [2, 'H'], [5, 'L'], [57, '#', 9]),
+        R(66, [0, '#', 12], [12, 'P', 7], [19, '#', 5], [24, 'Q', 7], [31, '#', 7], [38, 'R', 7], [45, '#', 21]),
+        R(66, [0, '#', 12], [19, '#', 5], [31, '#', 7], [45, '#', 21]),
+      ],
+      switches: { 1: 'h', 2: 'l', 3: 'h', 4: 'l' },
+      links: {
+        P: { kind: 'bridge', xor: '13' },
+        Q: { kind: 'bridge', base: true, xor: '14' },
+        R: { kind: 'bridge', xor: '23' },
+      },
+      signs: [
+        { tx: 6, ty: 6.5, text: '다리마다 스위치 둘에 걸려 있어요' },
+        { tx: 21, ty: 9, text: '블록 밑 점으로 먼 다리도 알 수 있어요' },
+        { tx: 48, ty: 5, for: 'l', text: '디딤돌이 보이나요? 뭉치에게 알려 주세요' },
+        { tx: 48, ty: 5, for: 'h', text: '보이지 않는 디딤돌이 있어요' },
+      ],
+    },
+  ];
+
+  /**
+   * 지도 문자열을 계산하기 쉬운 스테이지 데이터로 바꾼다.
+   * @param {object} def DEFS의 원소
+   * @param {number} index 스테이지 번호(0부터) — 오류 메시지용
+   * @returns {object} { w, h, solid, dyn, sees, fake, swAt, plates, switches, links, lifts, spawn, exit, signs, name }
+   * @throws 줄 길이가 다르거나 연결이 빠진 경우
+   */
+  function parseLevel(def, index) {
+    const lines = def.map, h = lines.length, w = lines[0].length;
+    const where = `스테이지 ${index + 1}`;
+    lines.forEach((r, i) => {
+      if (r.length !== w) throw new Error(`${where}: ${i}행 길이 ${r.length} ≠ ${w}`);
+    });
+    const solid = new Uint8Array(w * h);
+    const dyn = new Int16Array(w * h).fill(-1);
+    const sees = new Uint8Array(w * h);      // 0 모두에게 보임, 1 뭉치 화면에만, 2 나래 화면에만
+    const fake = new Uint8Array(w * h);      // 1 뭉치 화면에만 그려지는 가짜, 2 나래 화면에만
+    const swAt = new Int16Array(w * h).fill(-1);
+    const spawn = {}, plateCells = {}, linkCells = {}, swCells = {};
+    let ex0 = Infinity, ex1 = -Infinity, ey = -1;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const ch = lines[y][x], i = y * w + x;
+        if (ch === '.') continue;
+        if (ch === '#') solid[i] = 1;
+        else if (ch === '%' || ch === '&') { solid[i] = 1; sees[i] = ch === '%' ? 1 : 2; }
+        else if (ch === '?' || ch === '!') fake[i] = ch === '?' ? 1 : 2;
+        else if (ch === 'H') spawn.h = { tx: x, ty: y };
+        else if (ch === 'L') spawn.l = { tx: x, ty: y };
+        else if (ch === 'E') { ex0 = Math.min(ex0, x); ex1 = Math.max(ex1, x); ey = y; }
+        else if (ch >= '1' && ch <= '9') {
+          if (swCells[ch]) throw new Error(`${where}: 스위치 '${ch}'가 두 번 나옴`);
+          solid[i] = 1; swCells[ch] = { x, y };
+        }
+        else if (ch >= 'a' && ch <= 'z') (plateCells[ch] = plateCells[ch] || []).push({ x, y });
+        else if (ch >= 'A' && ch <= 'Z') (linkCells[ch] = linkCells[ch] || []).push({ x, y });
+        else throw new Error(`${where}: 모르는 문자 '${ch}' (${x},${y})`);
+      }
+    }
+    if (!spawn.h || !spawn.l || ey < 0) throw new Error(`${where}: 시작점 또는 출구 없음`);
+
+    const plateIds = Object.keys(plateCells).sort();
+    const plates = plateIds.map((id) => {
+      const who = (def.plates || {})[id];
+      if (!who) throw new Error(`${where}: 발판 '${id}'의 주인 설정 없음`);
+      const cells = plateCells[id];
+      const x0 = Math.min(...cells.map((c) => c.x)), x1 = Math.max(...cells.map((c) => c.x));
+      const y = cells[0].y;
+      if (cells.some((c) => c.y !== y) || x1 - x0 + 1 !== cells.length) {
+        throw new Error(`${where}: 발판 '${id}'는 한 줄로 붙어 있어야 함`);
+      }
+      return { id, who, x: x0 * T + 4, y: (y + 1) * T - 6, w: (x1 - x0 + 1) * T - 8, h: 6 };
+    });
+    const swIds = Object.keys(swCells).sort();
+    const switches = swIds.map((id, i) => {
+      const owner = (def.switches || {})[id];
+      if (owner !== 'h' && owner !== 'l') throw new Error(`${where}: 스위치 '${id}'의 주인 설정 없음`);
+      const c = swCells[id];
+      swAt[c.y * w + c.x] = i;
+      return { id, owner, tx: c.x, ty: c.y };
+    });
+
+    // 신호 번호: 발판 0..P-1, 그 뒤로 스위치
+    const P = plates.length, used = new Set();
+    const sigIndex = (ids, what) => [...(ids || '')].map((id) => {
+      const i = id >= '1' && id <= '9' ? (swIds.indexOf(id) < 0 ? -1 : P + swIds.indexOf(id)) : plateIds.indexOf(id);
+      if (i < 0) throw new Error(`${where}: ${what}가 없는 발판·스위치 '${id}'를 가리킴`);
+      used.add(i);
+      return i;
+    });
+    /** 연결 규칙 한 벌: on(켜는 것), off(끄는 것), base(기본값), xor(뒤집는 것), code(조합 자물쇠에 쓰는 스위치들) */
+    const rule = (d, what) => {
+      const r = {
+        on: sigIndex(d.on, what), off: sigIndex(d.off, what), base: !!d.base,
+        xor: d.xor ? sigIndex(d.xor, what) : null, code: d.code ? sigIndex(d.code, what) : null,
+      };
+      if (!r.on.length && !r.off.length && !r.code && !r.xor) throw new Error(`${where}: ${what}에 연결된 발판이 없음`);
+      return r;
+    };
+
+    const linkIds = Object.keys(linkCells).sort();
+    const links = linkIds.map((id, li) => {
+      const d = (def.links || {})[id];
+      if (!d) throw new Error(`${where}: 칸 '${id}'의 연결 설정 없음`);
+      for (const c of linkCells[id]) dyn[c.y * w + c.x] = li;
+      return { id, kind: d.kind, ...rule(d, `'${id}'`), tiles: linkCells[id] };
+    });
+    const lifts = (def.lifts || []).map((l, i) => ({
+      x: l.tx * T, w: l.w * T, y0: l.rest * T, y1: l.top * T, ...rule(l, `승강기 ${i}`),
+    }));
+    for (let i = 0; i < P + switches.length; i++) {
+      if (!used.has(i)) throw new Error(`${where}: '${i < P ? plateIds[i] : swIds[i - P]}'가 아무것에도 연결되지 않음`);
+    }
+
+    const px = (role) => ({
+      x: spawn[role].tx * T + (T - CHAR[role].w) / 2,
+      y: (spawn[role].ty + 1) * T - CHAR[role].h,
+    });
+    return {
+      name: def.name, w, h, solid, dyn, sees, fake, swAt, plates, switches, links, lifts,
+      spawn: { h: px('h'), l: px('l') },
+      exit: { x: ex0 * T, y: (ey - 1) * T, w: (ex1 - ex0 + 1) * T, h: 2 * T },
+      signs: (def.signs || []).map((s) => {
+        const code = s.code ? linkIds.indexOf(s.code) : -1;
+        if (s.code && (code < 0 || !links[code].code)) throw new Error(`${where}: 쪽지가 가리키는 자물쇠 '${s.code}'가 없음`);
+        return {
+          x: s.tx * T + T / 2, y: s.ty * T, text: s.text, for: s.for || null, code,
+          show: s.show ? [...s.show].map((id) => {
+            const k = links[code].code.indexOf(P + swIds.indexOf(id));
+            if (k < 0) throw new Error(`${where}: 쪽지의 스위치 '${id}'가 그 자물쇠에 없음`);
+            return k;                                      // 자물쇠 조합 안에서 몇 번째 칸인지
+          }) : null,
+        };
+      }),
+    };
+  }
+
+  const LEVELS = DEFS.map(parseLevel);
+
+  /**
+   * 이번 판의 자물쇠 조합. 두 기기가 같은 seed를 쓰면 같은 조합이 나온다. 전부 꺼짐인 조합은 만들지 않는다.
+   * @param {number} seed 판 순번
+   * @param {number} lv 스테이지 번호
+   * @param {number} i 자물쇠 번호
+   * @param {number} n 스위치 개수
+   * @returns {boolean[]} 예: genCode(3, 3, 0, 3) → [true, false, true]
+   */
+  function genCode(seed, lv, i, n) {
+    let x = ((seed | 0) * 2654435761 + (lv + 1) * 40503 + (i + 1) * 9973) >>> 0;
+    x ^= x >>> 15; x = Math.imul(x, 2246822519) >>> 0;
+    x ^= x >>> 13; x = Math.imul(x, 3266489917) >>> 0;
+    x ^= x >>> 16;
+    const v = ((x >>> 0) % ((1 << n) - 1)) + 1;
+    return Array.from({ length: n }, (_, k) => !!((v >> k) & 1));
+  }
+
+  function newChar(level, role) {
+    const s = level.spawn[role];
+    return {
+      x: s.x, y: s.y, px: s.x, py: s.y, vx: 0, vy: 0, f: 1,
+      w: CHAR[role].w, h: CHAR[role].h,
+      g: true, on: 'ground', coy: 0, buf: 0, jh: false, rise: false, gl: false, bump: -1,
+      sx: s.x, sy: s.y,          // 마지막으로 안전하게 서 있던 자리(떨어지면 여기로)
+      tx: null, ty: null,        // 원격 캐릭터의 목표 위치
+    };
+  }
+
+  /**
+   * 스테이지의 새 상태를 만든다.
+   * @param {number} lv 스테이지 번호(0부터). 범위를 벗어나면 가장 가까운 스테이지.
+   * @param {number} [seed=0] 판 순번 — 조합 자물쇠의 답을 정한다(두 기기가 같은 값을 써야 함)
+   * @returns {object} state
+   */
+  function newState(lv, seed) {
+    lv = Math.max(0, Math.min(LEVELS.length - 1, lv | 0));
+    const level = LEVELS[lv];
+    return {
+      lv, seed: seed | 0, frame: 0, cleared: false,
+      chars: { h: newChar(level, 'h'), l: newChar(level, 'l') },
+      plates: level.plates.map(() => false),
+      sw: level.switches.map(() => false),
+      codes: level.links.map((l, i) => (l.code ? genCode(seed | 0, lv, i, l.code.length) : null)),
+      links: level.links.map((l) => (l.code ? false : l.base)),
+      linkV: level.links.map((l) => (!l.code && l.base ? 1 : 0)),   // 0~1, 화면 애니메이션용
+      lifts: level.lifts.map((l) => ({ y: l.base ? l.y1 : l.y0, dy: 0 })),
+    };
+  }
+
+  function solidAt(level, st, tx, ty, ignore) {
+    if (tx < 0 || tx >= level.w) return true;   // 좌우 끝은 벽
+    if (ty >= level.h) return false;            // 바닥 아래는 낭떠러지
+    if (ty < 0) ty = 0;                         // 지도 위쪽은 맨 윗줄이 이어짐(벽 넘기 방지)
+    const i = ty * level.w + tx;
+    if (level.solid[i]) return true;
+    const d = level.dyn[i];
+    if (d < 0) return false;
+    if (ignore && ignore.indexOf(i) >= 0) return false;
+    return level.links[d].kind === 'gate' ? !st.links[d] : st.links[d];
+  }
+
+  /** 캐릭터가 지금 겹쳐 있는 문·다리 칸 — 닫히는 문에 끼지 않도록 이번 프레임엔 통과시킨다. */
+  function dynOverlap(level, c) {
+    const out = [];
+    const x0 = Math.max(0, Math.floor((c.x + 0.01) / T)), x1 = Math.min(level.w - 1, Math.floor((c.x + c.w - 0.01) / T));
+    const y0 = Math.max(0, Math.floor((c.y + 0.01) / T)), y1 = Math.min(level.h - 1, Math.floor((c.y + c.h - 0.01) / T));
+    for (let ty = y0; ty <= y1; ty++) {
+      for (let tx = x0; tx <= x1; tx++) {
+        const i = ty * level.w + tx;
+        if (level.dyn[i] >= 0) out.push(i);
+      }
+    }
+    return out;
+  }
+
+  function moveX(level, st, c, dx, ignore) {
+    c.x += dx;
+    const y0 = Math.floor(c.y / T), y1 = Math.floor((c.y + c.h - 0.001) / T);
+    if (dx > 0) {
+      const tx = Math.floor((c.x + c.w - 0.001) / T);
+      for (let ty = y0; ty <= y1; ty++) {
+        if (solidAt(level, st, tx, ty, ignore)) { c.x = tx * T - c.w; c.vx = 0; return true; }
+      }
+    } else if (dx < 0) {
+      const tx = Math.floor(c.x / T);
+      for (let ty = y0; ty <= y1; ty++) {
+        if (solidAt(level, st, tx, ty, ignore)) { c.x = (tx + 1) * T; c.vx = 0; return true; }
+      }
+    }
+    return false;
+  }
+
+  function moveY(level, st, c, dy, ignore) {
+    c.y += dy;
+    c.bump = -1;
+    const x0 = Math.floor(c.x / T), x1 = Math.floor((c.x + c.w - 0.001) / T);
+    if (dy > 0) {
+      const ty = Math.floor((c.y + c.h - 0.001) / T);
+      for (let tx = x0; tx <= x1; tx++) {
+        if (solidAt(level, st, tx, ty, ignore)) { c.y = ty * T - c.h; c.vy = 0; return 'floor'; }
+      }
+    } else if (dy < 0) {
+      const ty = Math.floor(c.y / T);
+      let best = -1, bestOv = 0, hit = false;
+      for (let tx = x0; tx <= x1; tx++) {
+        if (!solidAt(level, st, tx, ty, ignore)) continue;
+        hit = true;
+        const ov = Math.min(c.x + c.w, (tx + 1) * T) - Math.max(c.x, tx * T);   // 머리가 가장 많이 닿은 칸
+        if (ov > bestOv && ty >= 0 && tx >= 0 && tx < level.w) { bestOv = ov; best = ty * level.w + tx; }
+      }
+      if (hit) { c.y = (ty + 1) * T; c.vy = 0; c.bump = best; return 'ceil'; }
+    }
+    return null;
+  }
+
+  const overlapX = (a, bx, bw) => Math.min(a.x + a.w, bx + bw) - Math.max(a.x, bx);
+
+  function platePressed(st, p) {
+    for (const role of ROLES) {
+      if (p.who !== 'any' && p.who !== role) continue;
+      const c = st.chars[role], feet = c.y + c.h;
+      if (overlapX(c, p.x, p.w) > 0 && feet >= p.y - 2 && feet <= p.y + p.h + 3) return true;
+    }
+    return false;
+  }
+
+  function stepLocalChar(level, st, role, inp, ev) {
+    const c = st.chars[role], spec = CHAR[role], o = st.chars[other(role)];
+    const ignore = dynOverlap(level, c);
+
+    // 1) 타고 있는 것(뭉치 머리·승강기)이 움직인 만큼 같이 움직인다
+    if (c.on === 'head') {
+      const dx = o.x - o.px, dy = o.y - o.py;
+      if (Math.abs(dx) < 24 && Math.abs(dy) < 24 && overlapX(c, o.x, o.w) > 2) {
+        if (dx) moveX(level, st, c, dx, ignore);
+        c.y = o.y - c.h;
+      } else c.on = null;
+    } else if (typeof c.on === 'number') {
+      c.y += st.lifts[c.on].dy;
+    }
+
+    // 2) 좌우
+    const dir = (inp.r ? 1 : 0) - (inp.l ? 1 : 0);
+    const target = dir * spec.speed, acc = (c.g ? 2200 : 1500) * DT;
+    if (c.vx < target) c.vx = Math.min(target, c.vx + acc);
+    else if (c.vx > target) c.vx = Math.max(target, c.vx - acc);
+    if (dir) c.f = dir;
+    if (c.vx) moveX(level, st, c, c.vx * DT, ignore);
+
+    // 3) 점프 (나래를 업은 뭉치는 못 뜀)
+    const pressed = !!inp.j && !c.jh;
+    c.jh = !!inp.j;
+    if (pressed) c.buf = BUFFER; else if (c.buf > 0) c.buf -= DT;
+    if (c.g) c.coy = COYOTE; else if (c.coy > 0) c.coy -= DT;
+    const carrying = role === 'h' && o.on === 'head';
+    if (c.buf > 0 && c.coy > 0) {
+      if (carrying) { c.buf = 0; ev.push('heavy:' + role); }
+      else {
+        c.vy = -spec.jump * (c.on === 'head' ? HEAD_BOOST : 1);
+        c.buf = 0; c.coy = 0; c.g = false; c.on = null; c.rise = true;
+        ev.push('jump:' + role);
+      }
+    }
+    if (c.rise && !inp.j && c.vy < 0) { c.vy *= JUMP_CUT; c.rise = false; }
+    if (c.vy >= 0) c.rise = false;
+
+    // 4) 중력, 나래의 활공
+    c.vy += G * DT;
+    c.gl = false;
+    if (spec.glide && inp.j && !c.g && c.vy > spec.glide) { c.vy = spec.glide; c.gl = true; }
+    if (c.vy > MAX_FALL) c.vy = MAX_FALL;
+
+    // 5) 상하 + 위에서만 올라설 수 있는 것들(승강기, 뭉치 머리)
+    const feet0 = c.y + c.h, wasG = c.g, falling = c.vy >= 0;
+    const hit = moveY(level, st, c, c.vy * DT, ignore);
+    let g = hit === 'floor', on = g ? 'ground' : null;
+    if (hit === 'ceil' && c.bump >= 0) {
+      const si = level.swAt[c.bump];
+      if (si >= 0) {                                            // 스위치 블록을 머리로 쳤다
+        if (level.switches[si].owner === role) { st.sw[si] = !st.sw[si]; ev.push('sw:' + si); }
+        else ev.push('thunk:' + si);
+      }
+    }
+    if (falling) {
+      for (let i = 0; i < level.lifts.length; i++) {
+        const lf = level.lifts[i], top = st.lifts[i].y, tol = 2 + Math.abs(st.lifts[i].dy);
+        if (overlapX(c, lf.x, lf.w) >= c.w / 2 && feet0 <= top + tol && c.y + c.h >= top - 0.01) {
+          c.y = top - c.h; c.vy = 0; g = true; on = i;
+        }
+      }
+      if (role === 'l') {
+        const top = o.y, tol = 2 + Math.abs(o.y - o.py);
+        if (overlapX(c, o.x, o.w) >= 4 && feet0 <= top + tol && c.y + c.h >= top - 0.01) {
+          c.y = top - c.h; c.vy = 0; g = true; on = 'head';
+        }
+      }
+    }
+    if (g && !wasG) ev.push('land:' + role);
+    c.g = g; c.on = on;
+    if (g) c.gl = false;
+
+    // 6) 안전한 자리 기억, 떨어지면 그 자리로
+    if (on === 'ground') {
+      const tx = Math.floor((c.x + c.w / 2) / T), ty = Math.floor((c.y + c.h + 1) / T);
+      if (tx >= 0 && tx < level.w && ty >= 0 && ty < level.h && level.solid[ty * level.w + tx]) {
+        c.sx = c.x; c.sy = c.y;
+      }
+    }
+    if (c.y > level.h * T + 96) {
+      c.x = c.sx; c.y = c.sy; c.vx = 0; c.vy = 0; c.g = true; c.on = 'ground';
+      ev.push('fall:' + role);
+    }
+  }
+
+  function stepRemoteChar(c) {
+    if (c.tx == null) return;
+    const far = Math.abs(c.tx - c.x) > 3 * T || Math.abs(c.ty - c.y) > 3 * T;
+    const k = far ? 1 : Math.min(1, DT * 18);
+    c.x += (c.tx - c.x) * k;
+    c.y += (c.ty - c.y) * k;
+  }
+
+  /**
+   * 한 프레임(1/60초) 진행. state를 직접 바꾼다.
+   * @param {object} st newState()가 만든 상태
+   * @param {{h?:object,l?:object}} inputs 캐릭터별 입력 { l, r, j } (불리언)
+   * @param {{h:string,l:string}} ctl 'local' = 이 기기에서 계산, 'remote' = 상대 기기가 보낸 값을 따름
+   * @returns {string[]} 이번 프레임에 일어난 일('jump:h', 'land:l', 'fall:h', 'sw:2', 'clear' 등)
+   */
+  function step(st, inputs, ctl) {
+    const level = LEVELS[st.lv], ev = [], P = level.plates.length;
+    st.frame++;
+    for (const r of ROLES) { const c = st.chars[r]; c.px = c.x; c.py = c.y; }
+
+    // 발판
+    for (let i = 0; i < P; i++) {
+      const now = platePressed(st, level.plates[i]);
+      if (now !== st.plates[i]) ev.push((now ? 'on:' : 'off:') + level.plates[i].id);
+      st.plates[i] = now;
+    }
+
+    // 발판·스위치 → 문·다리 → 승강기
+    const sig = (i) => (i < P ? st.plates[i] : st.sw[i - P]);
+    const isOn = (r, want) => {
+      if (r.code) return r.code.every((s, k) => sig(s) === want[k]);
+      if (r.xor) return r.xor.filter(sig).length % 2 === 1 ? !r.base : r.base;
+      if (r.off.some(sig)) return false;
+      if (r.on.some(sig)) return true;
+      return r.base;
+    };
+    const evalLinks = () => {
+      for (let i = 0; i < level.links.length; i++) st.links[i] = isOn(level.links[i], st.codes[i]);
+    };
+    evalLinks();
+    for (let i = 0; i < level.links.length; i++) {
+      const goal = st.links[i] ? 1 : 0;
+      st.linkV[i] += Math.max(-DT * 6, Math.min(DT * 6, goal - st.linkV[i]));
+    }
+    for (let i = 0; i < level.lifts.length; i++) {
+      const lf = level.lifts[i], s = st.lifts[i];
+      const goal = isOn(lf, null) ? lf.y1 : lf.y0;
+      const d = Math.max(-LIFT_SPEED * DT, Math.min(LIFT_SPEED * DT, goal - s.y));
+      s.y += d; s.dy = d;
+    }
+
+    for (const r of ROLES) if (ctl[r] === 'remote') stepRemoteChar(st.chars[r]);
+    for (const r of ROLES) if (ctl[r] !== 'remote') stepLocalChar(level, st, r, inputs[r] || {}, ev);
+
+    if (!st.cleared) {
+      const e = level.exit;
+      const inExit = (c) => {
+        const cx = c.x + c.w / 2, cy = c.y + c.h / 2;
+        return cx >= e.x && cx <= e.x + e.w && cy >= e.y && cy <= e.y + e.h;
+      };
+      if (inExit(st.chars.h) && inExit(st.chars.l)) { st.cleared = true; ev.push('clear'); }
+    }
+    return ev;
+  }
+
+  const num = (v, lo, hi) => (typeof v === 'number' && isFinite(v) ? clamp(v, lo, hi) : null);
+
+  /**
+   * 상대 기기가 보낸 값을 원격 캐릭터와 그 캐릭터의 장치에 넣는다. 값은 믿지 않고 숫자만 골라 쓴다.
+   * @param {object} st 상태
+   * @param {'h'|'l'} role 원격 캐릭터
+   * @param {object} p { x, y, vx, f, g, o, gl, sw(켜 둔 내 스위치 비트) }
+   */
+  function setRemote(st, role, p) {
+    const c = st.chars[role], level = LEVELS[st.lv];
+    const x = num(p && p.x, -T, level.w * T), y = num(p && p.y, -20 * T, (level.h + 4) * T);
+    if (x == null || y == null) return;
+    c.tx = x; c.ty = y;
+    c.vx = num(p.vx, -400, 400) || 0;
+    c.f = p.f === -1 ? -1 : 1;
+    c.g = !!p.g; c.gl = !!p.gl;
+    c.on = p.o ? 'head' : (c.g ? 'ground' : null);
+    if (Number.isInteger(p.sw)) {
+      level.switches.forEach((s, i) => { if (s.owner === role) st.sw[i] = !!((p.sw >> i) & 1); });
+    }
+  }
+
+  /** 내 캐릭터 상태를 상대에게 보낼 작은 객체로 만든다. */
+  function snapshot(c) {
+    return {
+      x: Math.round(c.x * 10) / 10, y: Math.round(c.y * 10) / 10, vx: Math.round(c.vx),
+      f: c.f, g: c.g ? 1 : 0, o: c.on === 'head' ? 1 : 0, gl: c.gl ? 1 : 0,
+    };
+  }
+
+  /**
+   * 내가 켜 둔 스위치를 상대에게 보낼 객체로 만든다.
+   * @returns {{sw:number}} 예: { sw: 5 } (1번·3번이 켜져 있음)
+   */
+  function worldSnapshot(st, role) {
+    let sw = 0;
+    LEVELS[st.lv].switches.forEach((s, i) => { if (s.owner === role && st.sw[i]) sw |= 1 << i; });
+    return { sw };
+  }
+
+  /** 원격이던 캐릭터를 이 기기에서 이어받을 때(상대가 나감) 물리 상태를 정리한다. */
+  function adopt(st, role) {
+    const c = st.chars[role];
+    c.tx = c.ty = null; c.vx = 0; c.vy = 0; c.jh = false; c.buf = 0; c.rise = false;
+  }
+
+  /** 캐릭터를 스테이지 시작점으로 되돌린다(막혔을 때 쓰는 버튼). */
+  function toSpawn(st, role) {
+    const s = LEVELS[st.lv].spawn[role], c = st.chars[role];
+    c.x = c.sx = s.x; c.y = c.sy = s.y; c.vx = c.vy = 0; c.g = true; c.on = 'ground';
+  }
+
+  /**
+   * 두 기기의 진행도 맞추기: 순번(ls)이 큰 쪽을 따르고, 같으면 스테이지가 높은 쪽.
+   * @returns {{lv:number, ls:number}} 채택할 진행도
+   * 예: syncLevel({lv:0,ls:0}, {lv:1,ls:1}) → {lv:1,ls:1}
+   */
+  function syncLevel(mine, theirs) {
+    const ok = (v) => Number.isInteger(v) && v >= 0;
+    if (!theirs || !ok(theirs.ls) || !ok(theirs.lv) || theirs.lv > LEVELS.length) return mine;
+    if (theirs.ls > mine.ls || (theirs.ls === mine.ls && theirs.lv > mine.lv)) return { lv: theirs.lv, ls: theirs.ls };
+    return mine;
+  }
+
+  /**
+   * 같은 캐릭터를 둘이 골랐을 때 누가 양보하나: 접속 표식(peer)이 사전순으로 앞선 쪽이 가진다.
+   * @returns {boolean} 내가 계속 가져도 되면 true
+   */
+  function keepsRole(myPeer, myRole, others) {
+    return !others.some((p) => p.role === myRole && String(p.peer) < String(myPeer));
+  }
+
+  return {
+    T, DT, CHAR, ROLES, LEVELS, HEAD_BOOST, LIFT_SPEED,
+    parseLevel, newState, step, setRemote, snapshot, worldSnapshot, adopt, toSpawn, syncLevel, keepsRole, genCode, other,
+  };
+})();
+if (typeof module !== 'undefined') module.exports = Core;
+</script>
+
+<script id="config">
+/**
+ * CONFIG — 바꿀 수 있는 값 모음(비밀 값 없음).
+ *
+ * relays: Claude 밖에서 두 기기를 이어 주는 공개 MQTT 중계 서버(웹소켓 주소). 여러 곳에 동시에 붙고 한 곳만 되어도 이어진다.
+ *         두 사람이 같은 목록을 써야 만난다. 직접 운영하는 서버가 있으면 여기에 넣으면 된다.
+ * topic:  중계 서버에서 쓰는 주제의 앞부분. 뒤에 방 코드와 접속자 표식이 붙는다.
+ */
+const CONFIG = {
+  relays: ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'],
+  topic: 'mungnarae/v1',
+};
+if (typeof module !== 'undefined') module.exports = CONFIG;
+</script>
+
+<script id="relay">
+/**
+ * Relay — Claude 밖(웹 주소)에서 두 기기를 이어 주는 통로.
+ *
+ * 목적: 같은 방 코드로 들어온 접속자끼리 '내 상태'(작은 JSON)를 주고받는다. 계정이 필요 없다.
+ * 방법: 누구나 쓸 수 있는 공개 MQTT 중계 서버에 웹소켓으로 붙어, 방마다 정해진 주제로 내 상태를 올리고 남의 상태를 받는다.
+ *       라이브러리 없이 MQTT 3.1.1 중 필요한 것(CONNECT, SUBSCRIBE, PUBLISH QoS 0, PING)만 구현했다.
+ * 주의: 공개 서버라 주제를 아는 사람은 내용을 볼 수 있다. 캐릭터 위치 같은 게임 상태만 보낸다.
+ *       공개 서버는 서비스 보장이 없어서, 여러 곳에 동시에 붙고 어느 한 곳만 되어도 이어지게 했다.
+ *
+ * 예제:
+ *   const link = Relay.join({ urls: ['wss://broker.emqx.io:8084/mqtt'], room: 'k7qf2' });
+ *   link.presence({ x: 10 });        // 내 상태 올리기
+ *   link.peers();                    // [{ peer, sameTab, kind, presence }, ...] (맨 앞이 나)
+ */
+const Relay = (() => {
+  'use strict';
+  const enc = new TextEncoder(), dec = new TextDecoder();
+
+  /** MQTT '남은 길이' 가변 길이 표기. 예: encodeLen(321) → [193, 2] */
+  function encodeLen(n) {
+    const out = [];
+    do { let b = n % 128; n = Math.floor(n / 128); if (n > 0) b |= 128; out.push(b); } while (n > 0);
+    return out;
+  }
+  /** 길이 2바이트 + UTF-8 문자열 */
+  function str(s) {
+    const b = enc.encode(s), out = new Uint8Array(b.length + 2);
+    out[0] = b.length >> 8; out[1] = b.length & 255; out.set(b, 2);
+    return out;
+  }
+  /** 패킷 한 개 만들기: 종류(1~14), 플래그, 내용 조각들 */
+  function packet(type, flags, ...parts) {
+    const body = parts.map((p) => (p instanceof Uint8Array ? p : Uint8Array.from(p)));
+    const len = body.reduce((t, p) => t + p.length, 0), head = [(type << 4) | flags, ...encodeLen(len)];
+    const out = new Uint8Array(head.length + len);
+    out.set(head, 0);
+    let at = head.length;
+    for (const p of body) { out.set(p, at); at += p.length; }
+    return out;
+  }
+  /**
+   * 받은 바이트 더미에서 완성된 패킷을 꺼낸다(웹소켓 한 덩어리에 패킷이 여러 개이거나 잘려 올 수 있다).
+   * @returns {{packets: {type:number, flags:number, body:Uint8Array}[], rest: Uint8Array}}
+   */
+  function parse(buf) {
+    const packets = [];
+    let at = 0;
+    for (;;) {
+      if (buf.length - at < 2) break;
+      let len = 0, mul = 1, i = at + 1, done = false;
+      for (; i < buf.length && i <= at + 4; i++) {
+        len += (buf[i] & 127) * mul; mul *= 128;
+        if (!(buf[i] & 128)) { done = true; i++; break; }
+      }
+      if (!done || buf.length - i < len) break;
+      packets.push({ type: buf[at] >> 4, flags: buf[at] & 15, body: buf.subarray(i, i + len) });
+      at = i + len;
+    }
+    return { packets, rest: buf.subarray(at) };
+  }
+
+  /** 중계 서버 한 곳과의 연결. 끊기면 점점 간격을 늘려 가며 다시 붙는다. */
+  function connectOne(url, clientId, filter, onMessage) {
+    let ws = null, alive = true, ready = false, buf = new Uint8Array(0), ping = 0, again = 0, tries = 0;
+    const drop = () => {
+      ready = false; clearInterval(ping);
+      if (ws) { ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null; try { ws.close(); } catch (e) { /* 이미 닫힘 */ } ws = null; }
+      if (alive) { clearTimeout(again); again = setTimeout(open, Math.min(15000, 1000 * 2 ** tries++)); }
+    };
+    const open = () => {
+      if (!alive) return;
+      try { ws = new WebSocket(url, 'mqtt'); } catch (e) { return drop(); }
+      ws.binaryType = 'arraybuffer'; buf = new Uint8Array(0);
+      ws.onopen = () => ws.send(packet(1, 0, str('MQTT'), [4, 2, 0, 30], str(clientId)));   // 3.1.1, 새 세션, 30초 유지
+      ws.onclose = ws.onerror = drop;
+      ws.onmessage = (e) => {
+        const add = new Uint8Array(e.data), all = new Uint8Array(buf.length + add.length);
+        all.set(buf, 0); all.set(add, buf.length);
+        const r = parse(all);
+        buf = r.rest.slice();
+        for (const p of r.packets) {
+          if (p.type === 2) {                                   // 접속 승인
+            if (p.body[1] !== 0) return drop();
+            ws.send(packet(8, 2, [0, 1], str(filter), [0]));    // 구독(QoS 0)
+            ping = setInterval(() => { if (ws && ws.readyState === 1) ws.send(packet(12, 0)); }, 20000);
+          } else if (p.type === 9) { ready = true; tries = 0; } // 구독 승인
+          else if (p.type === 3) {                              // 메시지
+            const tl = (p.body[0] << 8) | p.body[1], skip = (p.flags & 6) ? 2 : 0;
+            onMessage(dec.decode(p.body.subarray(2, 2 + tl)), dec.decode(p.body.subarray(2 + tl + skip)));
+          }
+        }
+      };
+    };
+    open();
+    return {
+      ready: () => ready,
+      publish(topic, text) { if (ready && ws && ws.readyState === 1) { try { ws.send(packet(3, 0, str(topic), enc.encode(text))); } catch (e) { /* 끊기는 순간 */ } } },
+      close() { alive = false; clearTimeout(again); drop(); },
+    };
+  }
+
+  /**
+   * 방에 들어간다.
+   * @param {{urls: string[], room: string, topic?: string}} o 중계 서버 주소들, 방 코드(영문 소문자·숫자), 주제 앞부분
+   * @returns {{id, presence(p), peers(), connected(), beat(), close()}} Claude의 접속자 공유와 같은 모양
+   */
+  function join(o) {
+    const id = Math.random().toString(36).slice(2, 10).padEnd(8, '0');
+    const base = `${o.topic || 'mungnarae/v1'}/${o.room}/`, others = new Map();
+    let mine = {}, n = Date.now(), sentAt = 0;
+    const onMessage = (topic, text) => {
+      if (topic.slice(0, base.length) !== base) return;
+      const from = topic.slice(base.length);
+      if (from === id || !/^[a-z0-9]{8}$/.test(from) || text.length > 2000) return;
+      let m;
+      try { m = JSON.parse(text); } catch (e) { return; }
+      if (!m || typeof m !== 'object' || typeof m.n !== 'number' || !m.p || typeof m.p !== 'object') return;
+      const old = others.get(from);
+      if (old && m.n <= old.n) return;                          // 여러 서버로 같이 보내므로 중복·뒤늦은 것은 버린다
+      others.set(from, { presence: Object.freeze(m.p), n: m.n, at: Date.now() });
+    };
+    const conns = o.urls.map((u, i) => connectOne(u, `mn-${id}-${i}`, base + '+', onMessage));
+    const send = () => {
+      const text = JSON.stringify({ n: ++n, p: mine });
+      for (const c of conns) c.publish(base + id, text);
+      sentAt = Date.now();
+    };
+    return {
+      id,
+      presence(p) { mine = p; send(); return Promise.resolve(); },
+      peers() {
+        const now = Date.now(), list = [{ peer: id, sameTab: true, kind: 'viewer', presence: mine }];
+        for (const [peer, v] of others) {
+          if (now - v.at > 4000) others.delete(peer);           // 4초 동안 소식이 없으면 나간 것으로 본다
+          else list.push({ peer, sameTab: false, kind: 'viewer', presence: v.presence });
+        }
+        return list;
+      },
+      connected: () => conns.some((c) => c.ready()),
+      /** 가만히 있어도 1초에 한 번은 '나 여기 있어요'를 보낸다. */
+      beat() { if (Date.now() - sentAt > 1000) send(); },
+      close() { for (const c of conns) c.close(); },
+    };
+  }
+
+  return { join, encodeLen, packet, parse, str };
+})();
+if (typeof module !== 'undefined') module.exports = Relay;
+</script>
+
+<script>
+/* 화면·조작·실시간 연결. 게임 규칙은 위 Core에만 있고, 여기서는 Core의 state를 읽어 그리기만 한다. */
+(() => {
+  'use strict';
+  const { T, DT, LEVELS, ROLES, other } = Core;
+  const $ = (id) => document.getElementById(id);
+  const cv = $('cv'), ctx = cv.getContext('2d');
+  const NAME = { h: '뭉치', l: '나래' };
+  const COL = { h: '#eaa83f', l: '#f0706b' }, COL2 = { h: '#c98a2b', l: '#f7aaa5' };
+  const LINK_COL = ['#84dcc0', '#b9a7f5', '#7cc6f4', '#f4a3cf', '#cfe57a', '#e9eef2'];
+  const INK = '#0f1b25', PAPER = '#f4ecd9', GLOW = '#ffe7a3';
+  const SAVE_KEY = 'mungchi-narae:v4', OLD_KEYS = ['mungchi-narae:v3', 'mungchi-narae:v2', 'mungchi-narae:v1'], DATA_VER = 4;
+  const ROOM_CHARS = 'abcdefghjkmnpqrstuvwxyz23456789';
+  const BODY_FONT = '"Gowun Dodum","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
+
+  const G = {
+    role: null,                 // 내가 고른 캐릭터
+    active: 'h',                // 혼자일 때 지금 조작 중인 캐릭터
+    prog: { lv: 0, ls: 0 },     // 진행도(스테이지, 순번) — 두 기기가 이 값을 맞춘다. 순번은 조합 자물쇠의 답도 정한다
+    st: Core.newState(0, 0),
+    ctl: { h: 'local', l: 'local' },
+    input: { l: false, r: false, j: false },
+    seen: new Set(),            // 내 화면에 안 보이지만 밟아 본 땅(흐릿하게 표시)
+    cam: { x: 0, y: 0 }, view: { w: 352, h: 336, s: 1, inset: 0, dpr: 1 },
+    clearAt: 0, fx: [], bannerOff: 0, uiTick: 0,
+    // room = 접속자끼리 상태를 나누는 통로(Claude 안: Claude의 접속자 공유 / 밖: 공개 중계 서버). kind로 구분
+    net: { room: null, kind: '', code: '', state: 'off', me: null, partner: { h: null, l: null }, others: 0, last: '' },
+  };
+
+  // ── 저장(이 브라우저에만 남는 편의 기능. 없어도 게임은 된다) ──
+  function save() {
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(G.prog)); } catch (e) { /* 저장 불가 환경 */ }
+  }
+  function load() {
+    try {
+      const p = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+      if (p) G.prog = Core.syncLevel(G.prog, p);
+      else {
+        // 스테이지 구성이 바뀌었으므로 예전 진행도는 '1스테이지를 깼는지'만 이어받는다
+        for (const key of OLD_KEYS) {
+          const old = JSON.parse(localStorage.getItem(key) || 'null');
+          if (old && Number.isInteger(old.lv) && Number.isInteger(old.ls)) {
+            if (old.lv >= 1) G.prog = { lv: 1, ls: old.ls + 1 };
+            break;
+          }
+        }
+      }
+      if (ended()) G.prog = { lv: 0, ls: G.prog.ls + 1 };   // 다 깬 뒤 다시 열면 처음부터
+    } catch (e) { /* 손상된 값은 무시 */ }
+  }
+
+  // ── 스테이지 진행 ──
+  const ended = () => G.prog.lv >= LEVELS.length;
+  function applyProg() {
+    const lv = Math.min(G.prog.lv, LEVELS.length - 1), key = G.prog.lv + ':' + G.prog.ls;
+    if (!ended() && G.loadedKey !== key) {
+      G.st = Core.newState(lv, G.prog.ls);
+      G.clearAt = 0; G.fx.length = 0; G.seen = new Set();
+      snapCam();
+      if (!ended()) banner(`${lv + 1} / ${LEVELS.length}`, LEVELS[lv].name, 150);
+    }
+    G.loadedKey = key;
+    $('ending').hidden = !ended();
+    $('hudNo').textContent = `${lv + 1} / ${LEVELS.length}`;
+    $('hudName').textContent = LEVELS[lv].name;
+  }
+  function setProg(lv) {
+    G.prog = { lv, ls: G.prog.ls + 1 };
+    save(); applyProg(); netSend(true);
+  }
+  function banner(small, big, frames) {
+    $('banSmall').textContent = small; $('banBig').textContent = big;
+    $('banner').classList.add('show');
+    G.bannerOff = G.uiTick + frames;
+  }
+
+  // ── 캐릭터 고르기 ──
+  const partnerIsRemote = () => !!G.role && G.ctl[other(G.role)] === 'remote';
+  const focusRole = () => (G.role ? (partnerIsRemote() ? G.role : G.active) : 'h');
+  /** 지금 누구의 눈으로 보고 있나: 혼자 연습에서는 조작 중인 캐릭터, 구경 중이면 null(다 보임). */
+  const eyes = () => (G.role ? focusRole() : null);
+  function pickRole(r) {
+    if (G.net.partner[r]) return;
+    G.role = r; G.active = r;
+    $('lobby').hidden = true;
+    snapCam();
+    banner(`${G.st.lv + 1} / ${LEVELS.length}`, LEVELS[G.st.lv].name, 150);
+    netSend(true);
+  }
+  function dropRole(msg) {
+    G.role = null;
+    G.input.l = G.input.r = G.input.j = false;
+    $('lobby').hidden = false;
+    if (msg) { $('lobbyText').textContent = msg; G.lobbyHold = G.uiTick + 240; }
+    netSend(true);
+  }
+
+  // ── 실시간 연결: 접속자끼리 '내 상태'만 주고받는다. 각 기기는 자기 캐릭터와 자기 스위치만 계산한다. ──
+  function initNet() {
+    const c = window.claude, n = G.net;
+    if (c && typeof c.use === 'function') {                     // Claude 페이지 안: Claude 로그인한 사람끼리
+      n.kind = 'claude'; n.state = 'wait';
+      c.use('room').then((room) => {
+        if (!room) { n.state = 'off'; return; }
+        const dead = () => { n.room = null; n.state = 'off'; };
+        n.room = room; n.state = 'on';
+        room.onPeers(() => {}, dead);
+        room.onConnection(() => {}, dead);
+        netSend(true);
+      }, () => { n.state = 'off'; });
+      return;
+    }
+    if (typeof Relay === 'undefined' || typeof CONFIG === 'undefined' || typeof WebSocket === 'undefined') return;
+    // Claude 밖(웹 주소): 주소 끝의 방 코드가 같은 사람끼리. 코드가 없으면 새로 만든다
+    let code = (location.hash || '').slice(1).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12);
+    if (code.length < 4) {
+      code = Array.from({ length: 5 }, () => ROOM_CHARS[Math.floor(Math.random() * ROOM_CHARS.length)]).join('');
+      try { history.replaceState(null, '', '#' + code); } catch (e) { location.hash = code; }
+    }
+    n.kind = 'relay'; n.code = code; n.state = 'wait';
+    n.room = Relay.join({ urls: window.MN_RELAYS || CONFIG.relays, room: code, topic: CONFIG.topic });
+    window.addEventListener('pagehide', () => { try { n.room.close(); } catch (e) { /* 닫는 중 */ } });
+    $('invite').hidden = false;
+    $('roomCode').textContent = code.toUpperCase();
+  }
+
+  function netSync() {
+    const n = G.net;
+    let peers = [];
+    if (n.room) { try { peers = n.room.peers() || []; } catch (e) { peers = []; } }
+    let me = null; const others = [];
+    for (const p of peers) {
+      if (p.sameTab) me = p.peer;
+      else if (p.kind !== 'agent' && p.presence) others.push(p);
+    }
+    n.me = me; n.others = others.length;
+
+    let prog = G.prog;
+    for (const p of others) prog = Core.syncLevel(prog, p.presence);
+    if (prog !== G.prog) { G.prog = prog; save(); applyProg(); }
+
+    const claims = [];
+    for (const p of others) {
+      const r = p.presence.r;
+      if (r === 'h' || r === 'l') claims.push({ peer: p.peer, role: r, presence: p.presence });
+    }
+    if (G.role && me && !Core.keepsRole(me, G.role, claims)) {
+      dropRole(`상대가 ${NAME[G.role]}를 먼저 골랐어요. 다른 쪽을 골라 주세요.`);
+    }
+    for (const r of ROLES) {
+      let partner = null;
+      if (r !== G.role) {
+        for (const c of claims) if (c.role === r && (!partner || String(c.peer) < String(partner.peer))) partner = c;
+      }
+      if (G.ctl[r] === 'remote' && !partner) Core.adopt(G.st, r);
+      if (G.ctl[r] !== 'remote' && partner && G.role) G.active = G.role;
+      G.ctl[r] = partner ? 'remote' : 'local';
+      // 같은 판(스테이지·순번)에 있을 때만 상대 값을 받는다
+      if (partner && partner.presence.lv === G.prog.lv && partner.presence.ls === G.prog.ls && !ended()) Core.setRemote(G.st, r, partner.presence);
+      n.partner[r] = partner;
+    }
+  }
+
+  function netSend(force) {
+    const n = G.net;
+    if (!n.room) return;
+    if (!force && G.st.frame % (n.kind === 'relay' ? 3 : 2)) return;   // 중계 서버로는 1초에 20번까지
+    const p = { r: G.role || '', lv: G.prog.lv, ls: G.prog.ls };
+    if (G.role && !ended()) Object.assign(p, Core.snapshot(G.st.chars[G.role]), Core.worldSnapshot(G.st, G.role));
+    const key = JSON.stringify(p);
+    if (key === n.last) { if (n.kind === 'relay') n.room.beat(); return; }
+    n.last = key;
+    try { n.room.presence(p).catch(() => {}); } catch (e) { /* 연결이 끊긴 순간 */ }
+  }
+
+  // ── 한 프레임 ──
+  function tick() {
+    G.uiTick++;
+    netSync();
+    const inputs = {};
+    const playing = G.role && !ended() && $('lobby').hidden;
+    if (playing) inputs[focusRole()] = G.input;
+    const ev = Core.step(G.st, inputs, G.ctl);
+    for (const e of ev) onEvent(e);
+    remember();
+    if (G.st.cleared && !G.clearAt) G.clearAt = G.st.frame + 110;
+    if (G.clearAt && G.st.frame >= G.clearAt && !ended()) setProg(G.st.lv + 1);
+    netSend(false);
+    stepFx();
+    if (G.bannerOff && G.uiTick >= G.bannerOff) { $('banner').classList.remove('show'); G.bannerOff = 0; }
+    if (G.uiTick % 20 === 0) refreshUi();
+  }
+
+  /** 이 기기에서 움직이는 캐릭터가 밟은 '보이지 않는 땅'을 기억해 둔다. */
+  function remember() {
+    const lv = LEVELS[G.st.lv];
+    for (const r of ROLES) {
+      const c = G.st.chars[r];
+      if (G.ctl[r] === 'remote' || c.on !== 'ground') continue;
+      const ty = Math.floor((c.y + c.h + 1) / T);
+      if (ty < 0 || ty >= lv.h) continue;
+      for (let tx = Math.max(0, Math.floor(c.x / T)); tx <= Math.min(lv.w - 1, Math.floor((c.x + c.w - 0.001) / T)); tx++) {
+        const i = ty * lv.w + tx;
+        if (lv.sees[i]) G.seen.add(i);
+      }
+    }
+  }
+
+  function onEvent(e) {
+    const [what, who] = e.split(':');
+    const lv = LEVELS[G.st.lv], c = G.st.chars[who];
+    if (what === 'land' && c) for (let i = 0; i < 5; i++) puff(c.x + c.w / 2, c.y + c.h, (i - 2) * 22, -20 - Math.random() * 30, 'rgba(244,236,217,.55)', 2.5, 22);
+    if (what === 'heavy' && c) say('나래가 타고 있어 못 뛰어요', c.x + c.w / 2, c.y - 34);
+    if (what === 'sw' || what === 'thunk') {
+      const sw = lv.switches[+who], x = sw.tx * T + T / 2, y = sw.ty * T + T;
+      if (what === 'sw') for (let i = 0; i < 8; i++) puff(x, y - T / 2, (i - 3.5) * 26, -60 - Math.random() * 40, GLOW, 3, 26);
+      else say(`${NAME[sw.owner]}만 켤 수 있어요`, x, y + 16);
+    }
+    if (what === 'clear') {
+      const ex = lv.exit;
+      banner('통과', '좋아요, 다음으로!', 100);
+      for (let i = 0; i < 46; i++) {
+        const a = Math.random() * Math.PI * 2, v = 60 + Math.random() * 170;
+        puff(ex.x + ex.w / 2, ex.y + ex.h / 2, Math.cos(a) * v, Math.sin(a) * v - 80, [COL.h, COL.l, GLOW, '#84dcc0'][i % 4], 3.5, 60 + Math.random() * 40);
+      }
+    }
+  }
+  function puff(x, y, vx, vy, color, size, life) { G.fx.push({ x, y, vx, vy, color, size, life, max: life }); }
+  function say(text, x, y) {
+    if (G.fx.some((p) => p.text === text)) return;
+    G.fx.push({ text, x, y, vy: -14, life: 80, max: 80 });
+  }
+  function stepFx() {
+    for (let i = G.fx.length - 1; i >= 0; i--) {
+      const p = G.fx[i];
+      p.life--;
+      if (p.text) p.y += p.vy * DT;
+      else { p.vy += 380 * DT; p.x += p.vx * DT; p.y += p.vy * DT; }
+      if (p.life <= 0) G.fx.splice(i, 1);
+    }
+  }
+
+  // ── 화면 글자 갱신(가끔만) ──
+  function refreshUi() {
+    const n = G.net, duo = partnerIsRemote();
+    if (n.kind === 'relay') n.state = n.room.connected() ? 'on' : 'wait';
+    const linked = n.room && n.state === 'on';
+    let text = '혼자 연습', on = false;
+    if (n.state === 'wait') text = '연결 확인 중';
+    else if (linked && duo) { text = '둘이 접속'; on = true; }
+    else if (linked && n.others > 0) text = '상대가 고르는 중';
+    else if (linked) text = '혼자 접속 중';
+    $('netText').textContent = text; $('netDot').classList.toggle('on', on);
+
+    $('bs').hidden = !G.role || duo;
+    $('bsName').textContent = NAME[other(G.active)];
+
+    if (!$('lobby').hidden) {
+      for (const r of ROLES) {
+        const taken = !!n.partner[r], btn = r === 'h' ? $('pickH') : $('pickL');
+        btn.disabled = taken;
+        (r === 'h' ? $('tagH') : $('tagL')).textContent = taken ? '상대가 골랐어요' : '고르기';
+      }
+      if (!G.lobbyHold || G.uiTick > G.lobbyHold) {
+        G.lobbyHold = 0;
+        let s = '같이 할 사람이 이 페이지를 열면 자동으로 연결돼요. 혼자서도 두 캐릭터를 번갈아 조작해 연습할 수 있어요.';
+        if (n.state === 'wait') s = n.kind === 'relay' ? '연결 서버에 붙는 중이에요. 기다리지 않고 바로 골라도 돼요.' : '연결을 확인하고 있어요. 기다리지 않고 바로 골라도 돼요.';
+        else if (linked && n.partner.h && n.partner.l) s = '두 자리가 모두 찼어요. 한 명이 나가면 고를 수 있어요.';
+        else if (linked && (n.partner.h || n.partner.l)) s = `상대가 ${NAME[n.partner.h ? 'h' : 'l']}를 골랐어요. 남은 쪽을 골라 주세요.`;
+        else if (linked && n.others > 0) s = '상대가 접속했어요. 캐릭터를 하나씩 골라 주세요.';
+        else if (linked && n.kind === 'relay') s = '지금은 혼자 접속해 있어요. 아래 초대 링크를 짝꿍에게 보내면 같은 방으로 들어와요.';
+        else if (linked) s = '지금은 혼자 접속해 있어요. 상대가 들어오면 여기에 표시돼요. 혼자서도 번갈아 조작해 연습할 수 있어요.';
+        $('lobbyText').textContent = s;
+        $('lobbyDot').classList.toggle('on', !!linked && n.others > 0);
+      }
+    }
+  }
+
+  // ── 카메라 ──
+  function resize() {
+    const r = $('stage').getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cv.width = Math.max(1, Math.round(r.width * dpr));
+    cv.height = Math.max(1, Math.round(r.height * dpr));
+    const overlay = getComputedStyle($('pad')).position === 'absolute';
+    const padH = overlay ? $('pad').getBoundingClientRect().height : 0;
+    const usable = Math.max(120, r.height - padH);
+    let s = usable / (10.5 * T);
+    if (r.width / s < 10.5 * T) s = r.width / (10.5 * T);
+    G.view = { w: r.width / s, h: r.height / s, s: s * dpr, inset: padH / s, dpr };
+    snapCam();
+  }
+  function camGoal() {
+    const lv = LEVELS[G.st.lv], c = G.st.chars[focusRole()], v = G.view;
+    const W = lv.w * T, H = lv.h * T + v.inset, vh = v.h;
+    let x = c.x + c.w / 2 - v.w / 2 + c.f * 20;
+    let y = c.y + c.h / 2 - (vh - v.inset) * 0.6;
+    x = v.w >= W ? (W - v.w) / 2 : Math.max(0, Math.min(W - v.w, x));
+    y = vh >= H ? H - vh : Math.max(0, Math.min(H - vh, y));
+    return { x, y };
+  }
+  function snapCam() { const g = camGoal(); G.cam.x = g.x; G.cam.y = g.y; }
+
+  // ── 그리기 ──
+  function rr(x, y, w, h, r) {
+    r = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+  const dot = (x, y, r) => { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); };
+
+  function drawSky(W, H) {
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, '#17293a'); g.addColorStop(0.62, '#34586a'); g.addColorStop(1, '#5d7f7c');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    const u = Math.min(W, H);
+    ctx.fillStyle = 'rgba(255,231,163,.10)'; dot(W * 0.76, H * 0.2, u * 0.2);
+    ctx.fillStyle = '#f6e6b4'; dot(W * 0.76, H * 0.2, u * 0.105);
+    // 겹겹이 오려 붙인 언덕 세 장(멀수록 느리게 움직인다)
+    const layers = [['#2b4d5f', 0.12, 0.60, 0.050], ['#24424f', 0.26, 0.70, 0.065], ['#1b333f', 0.45, 0.80, 0.045]];
+    layers.forEach(([color, par, base, amp], i) => {
+      const off = G.cam.x * par * G.view.s, k = (2 * Math.PI) / (u * (1.5 - i * 0.28));
+      ctx.fillStyle = 'rgba(15,27,37,.28)'; hill(off, base, amp, k, i, W, H, -3 * (G.view.s / 2)); ctx.fill();
+      ctx.fillStyle = color; hill(off, base, amp, k, i, W, H, 0); ctx.fill();
+    });
+  }
+  function hill(off, base, amp, k, i, W, H, lift) {
+    ctx.beginPath(); ctx.moveTo(0, H);
+    for (let x = 0; x <= W + 16; x += 16) {
+      const a = (x + off) * k + i * 1.7;
+      ctx.lineTo(x, H * (base + amp * Math.sin(a) + amp * 0.5 * Math.sin(a * 2.3 + i)) + lift);
+    }
+    ctx.lineTo(W, H); ctx.closePath();
+  }
+
+  const FX_CACHE = new Map();
+  /** 발판마다 영향을 주는 장치 목록: [{ color, off }] (off = 밟는 동안 끈다). */
+  function plateEffects(lv) {
+    let e = FX_CACHE.get(lv);
+    if (e) return e;
+    e = lv.plates.map(() => []);
+    const P = lv.plates.length;
+    const add = (rule, color) => {
+      rule.on.forEach((p) => { if (p < P) e[p].push({ color, off: false }); });
+      rule.off.forEach((p) => { if (p < P) e[p].push({ color, off: true }); });
+    };
+    lv.links.forEach((lk, i) => add(lk, LINK_COL[i % LINK_COL.length]));
+    lv.lifts.forEach((lf, i) => add(lf, LINK_COL[(lv.links.length + i) % LINK_COL.length]));
+    FX_CACHE.set(lv, e);
+    return e;
+  }
+
+  function drawGround(lv, x, y, topOpen) {
+    ctx.fillStyle = '#13222d'; ctx.fillRect(x * T, y * T, T + 0.5, T + 0.5);
+    if (topOpen) {
+      ctx.fillStyle = '#6fae96'; ctx.fillRect(x * T, y * T, T + 0.5, 5);
+      ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.fillRect(x * T, y * T + 5, T + 0.5, 3);
+    }
+  }
+  /** 한쪽 화면에만 보이는 땅. full = 내 눈에 보이는 것, 아니면 밟아 봐서 아는 흔적. */
+  function drawSecret(x, y, full, f) {
+    const a = full ? 0.26 + Math.sin(f * 0.06 + x) * 0.05 : 0.12;
+    ctx.fillStyle = `rgba(244,236,217,${a})`; rr(x * T + 1, y * T + 1, T - 2, T - 2, 5); ctx.fill();
+    ctx.strokeStyle = `rgba(244,236,217,${full ? 0.85 : 0.4})`; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]);
+    rr(x * T + 1.5, y * T + 1.5, T - 3, T - 3, 5); ctx.stroke(); ctx.setLineDash([]);
+  }
+  const PIP_CACHE = new Map();
+  /** 스위치마다 뒤집는 장치 번호 목록(조합 자물쇠는 빼고). */
+  function switchPips(lv) {
+    let e = PIP_CACHE.get(lv);
+    if (e) return e;
+    const P = lv.plates.length;
+    e = lv.switches.map((_, i) => lv.links.map((lk, k) => ((lk.xor || []).concat(lk.on, lk.off).indexOf(P + i) >= 0 ? k : -1)).filter((k) => k >= 0));
+    PIP_CACHE.set(lv, e);
+    return e;
+  }
+  function drawSwitch(sw, on, pips, links) {
+    const x = sw.tx * T, y = sw.ty * T;
+    pips.forEach((k, n) => {                                    // 점: 색 = 걸려 있는 다리, 채워짐 = 지금 놓여 있음
+      const px = x + T / 2 - (pips.length - 1) * 7 + n * 14, py = y + T + 9;
+      ctx.fillStyle = INK; dot(px, py, 6.5);
+      ctx.fillStyle = LINK_COL[k % LINK_COL.length]; dot(px, py, 5);
+      if (!links[k]) { ctx.fillStyle = INK; dot(px, py, 3); }
+    });
+    ctx.fillStyle = COL[sw.owner]; rr(x + 1, y + 1, T - 2, T - 2, 8); ctx.fill();
+    ctx.fillStyle = INK; rr(x + 5, y + 5, T - 10, T - 10, 5); ctx.fill();
+    if (on) { ctx.fillStyle = 'rgba(255,231,163,.35)'; dot(x + T / 2, y + T / 2, 10); }
+    ctx.fillStyle = on ? GLOW : '#31475a'; dot(x + T / 2, y + T / 2, 6);
+  }
+
+  function drawWorld() {
+    const st = G.st, lv = LEVELS[st.lv], v = G.view, cam = G.cam, f = st.frame;
+    const x0 = Math.max(0, Math.floor(cam.x / T)), x1 = Math.min(lv.w - 1, Math.floor((cam.x + v.w) / T));
+    const y0 = Math.max(0, Math.floor(cam.y / T)), y1 = Math.min(lv.h - 1, Math.floor((cam.y + v.h) / T));
+    const H = lv.h * T, me = eyes(), eye = me === 'h' ? 1 : me === 'l' ? 2 : 0, P = lv.plates.length, pips = switchPips(lv);
+    // 내 눈에 '땅으로 보이는' 칸인가(윗면 풀 띠를 그릴지 정할 때 쓴다)
+    const looks = (x, y) => {
+      if (x < 0 || x >= lv.w) return true;
+      if (y < 0 || y >= lv.h) return false;
+      const i = y * lv.w + x;
+      return (lv.solid[i] === 1 && !lv.sees[i]) || (lv.fake[i] !== 0 && lv.fake[i] === eye);
+    };
+
+    // 출구: 둘이 함께 서야 켜지는 등불 문
+    const ex = lv.exit, inX = (c) => { const m = c.x + c.w / 2; return m >= ex.x && m <= ex.x + ex.w && c.y + c.h > ex.y; };
+    const hin = inX(st.chars.h), lin = inX(st.chars.l), lit = (hin ? 0.5 : 0) + (lin ? 0.5 : 0);
+    const eg = ctx.createRadialGradient(ex.x + ex.w / 2, ex.y + ex.h * 0.55, 4, ex.x + ex.w / 2, ex.y + ex.h * 0.55, 80);
+    eg.addColorStop(0, `rgba(255,231,163,${0.3 + lit * 0.5})`); eg.addColorStop(1, 'rgba(255,231,163,0)');
+    ctx.fillStyle = eg; ctx.fillRect(ex.x - 60, ex.y - 50, ex.w + 120, ex.h + 70);
+    ctx.fillStyle = `rgba(255,231,163,${0.42 + lit * 0.58})`;
+    ctx.beginPath(); ctx.moveTo(ex.x + 6, ex.y + ex.h); ctx.lineTo(ex.x + 6, ex.y + 26);
+    ctx.arc(ex.x + ex.w / 2, ex.y + 26, ex.w / 2 - 6, Math.PI, 0); ctx.lineTo(ex.x + ex.w - 6, ex.y + ex.h); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = hin ? COL.h : 'rgba(244,236,217,.28)'; dot(ex.x + ex.w / 2 - 9, ex.y - 10, 5);
+    ctx.fillStyle = lin ? COL.l : 'rgba(244,236,217,.28)'; dot(ex.x + ex.w / 2 + 9, ex.y - 10, 5);
+
+    // 승강기 길
+    lv.lifts.forEach((lf, i) => {
+      ctx.strokeStyle = LINK_COL[(lv.links.length + i) % LINK_COL.length]; ctx.globalAlpha = 0.35; ctx.lineWidth = 2; ctx.setLineDash([4, 7]);
+      ctx.beginPath(); ctx.moveTo(lf.x + 8, lf.y1); ctx.lineTo(lf.x + 8, lf.y0); ctx.moveTo(lf.x + lf.w - 8, lf.y1); ctx.lineTo(lf.x + lf.w - 8, lf.y0); ctx.stroke();
+      ctx.setLineDash([]); ctx.globalAlpha = 1;
+    });
+    // 땅, 스위치 블록, 한쪽에만 보이는 땅
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const i = y * lv.w + x;
+        if (lv.fake[i]) { if (lv.fake[i] === eye) drawGround(lv, x, y, y > 0 && !looks(x, y - 1)); continue; }
+        if (!lv.solid[i]) continue;
+        if (lv.swAt[i] >= 0) { drawSwitch(lv.switches[lv.swAt[i]], st.sw[lv.swAt[i]], pips[lv.swAt[i]], st.links); continue; }
+        if (lv.sees[i]) {
+          if (lv.sees[i] === eye) drawSecret(x, y, true, f);
+          else if (eye === 0 || G.seen.has(i)) drawSecret(x, y, false, f);
+          continue;
+        }
+        drawGround(lv, x, y, y > 0 && !looks(x, y - 1));
+      }
+    }
+    ctx.fillStyle = '#13222d';
+    for (let x = x0; x <= x1; x++) if (lv.solid[(lv.h - 1) * lv.w + x]) ctx.fillRect(x * T, H - 0.5, T + 0.5, 900);
+
+    // 문·다리
+    lv.links.forEach((lk, i) => {
+      const color = LINK_COL[i % LINK_COL.length], open = st.linkV[i];
+      if (lk.kind === 'gate') {
+        const tx = lk.tiles[0].x, ty0 = Math.min(...lk.tiles.map((t) => t.y)), span = lk.tiles.length * T;
+        const hgt = Math.max(5, span * (1 - open));
+        ctx.fillStyle = 'rgba(15,27,37,.35)'; ctx.fillRect(tx * T + 8, ty0 * T, 20, hgt);
+        ctx.fillStyle = color; ctx.fillRect(tx * T + 6, ty0 * T, 20, hgt);
+        ctx.fillStyle = 'rgba(15,27,37,.22)';
+        for (let yy = ty0 * T + 10; yy < ty0 * T + hgt - 4; yy += 14) ctx.fillRect(tx * T + 6, yy, 20, 3);
+        if (lk.code && open < 0.5) {                            // 조합 자물쇠 표시
+          const ly = ty0 * T + hgt / 2;
+          ctx.fillStyle = INK; rr(tx * T + 9, ly - 7, 14, 13, 3); ctx.fill();
+          ctx.strokeStyle = INK; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(tx * T + 16, ly - 7, 4.5, Math.PI, 0); ctx.stroke();
+          ctx.fillStyle = color; dot(tx * T + 16, ly - 1, 2);
+        }
+      } else {
+        for (const t of lk.tiles) {
+          ctx.strokeStyle = color; ctx.globalAlpha = 0.4; ctx.lineWidth = 1.5; ctx.setLineDash([5, 5]);
+          ctx.strokeRect(t.x * T + 2, t.y * T + 1, T - 4, 9); ctx.setLineDash([]);
+          if (open > 0.02) { ctx.globalAlpha = open; ctx.fillStyle = color; ctx.fillRect(t.x * T + 1, t.y * T, T - 2, 10); ctx.fillStyle = 'rgba(15,27,37,.25)'; ctx.fillRect(t.x * T + 1, t.y * T + 7, T - 2, 3); }
+          ctx.globalAlpha = 1;
+        }
+      }
+    });
+
+    // 발판: 색 = 무엇을 움직이는지, 겨자색 테두리 = 뭉치만, 위의 둥근 표시에 가로줄 = 밟는 동안 그 색을 끈다
+    const fxs = plateEffects(lv);
+    lv.plates.forEach((p, i) => {
+      const down = st.plates[i], hgt = down ? 2 : 6, fx = fxs[i];
+      const main = fx.find((e) => !e.off) || fx[0];
+      if (p.who === 'h') { ctx.fillStyle = COL.h; ctx.fillRect(p.x - 3, p.y + p.h - hgt - 2, p.w + 6, hgt + 2); }
+      ctx.fillStyle = main.color; ctx.fillRect(p.x, p.y + p.h - hgt, p.w, hgt);
+      const cxp = p.x + p.w / 2;
+      if (fx.length > 1 || fx[0].off) {
+        const by = p.y - 42, n = fx.length + (p.who === 'h' ? 1 : 0), bx0 = cxp - (n - 1) * 8;
+        ctx.strokeStyle = 'rgba(244,236,217,.45)'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(cxp, p.y + p.h - hgt); ctx.lineTo(cxp, by + 7); ctx.stroke();
+        let k = 0;
+        if (p.who === 'h') {
+          ctx.fillStyle = COL.h; rr(bx0 - 8, by - 6, 16, 12, 5); ctx.fill();
+          ctx.fillStyle = INK; ctx.fillRect(bx0 - 4, by - 1, 2, 2); ctx.fillRect(bx0 + 2, by - 1, 2, 2);
+          k = 1;
+        }
+        for (const e of fx) {
+          const bx = bx0 + k++ * 16;
+          ctx.fillStyle = INK; dot(bx, by, 7);
+          ctx.fillStyle = e.color; dot(bx, by, 5.5);
+          if (e.off) { ctx.fillStyle = INK; ctx.fillRect(bx - 4, by - 1.4, 8, 2.8); }
+        }
+      } else if (p.who === 'h' && !down) {
+        const ty = p.y - 24 + Math.sin(f * 0.08) * 2;
+        ctx.fillStyle = COL.h; rr(cxp - 8, ty, 16, 12, 5); ctx.fill();
+        ctx.fillStyle = INK; ctx.fillRect(cxp - 4, ty + 5, 2, 2); ctx.fillRect(cxp + 2, ty + 5, 2, 2);
+      }
+    });
+
+    // 승강기 판
+    lv.lifts.forEach((lf, i) => {
+      const y = st.lifts[i].y, color = LINK_COL[(lv.links.length + i) % LINK_COL.length];
+      ctx.fillStyle = 'rgba(15,27,37,.4)'; ctx.fillRect(lf.x + 2, y + 3, lf.w - 4, 8);
+      ctx.fillStyle = color; rr(lf.x + 1, y, lf.w - 2, 8, 3); ctx.fill();
+    });
+
+    // 안내 쪽지(어떤 쪽지는 한쪽 화면에만 보인다. 조합 쪽지는 등불 줄로 답을 보여 준다)
+    const fc = st.chars[focusRole()];
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `13px ${BODY_FONT}`;
+    for (const s of lv.signs) {
+      if (s.for && me && s.for !== me) continue;
+      const d = Math.abs(fc.x + fc.w / 2 - s.x), a = Math.max(0, Math.min(1, 1 - (d - 6 * T) / (3 * T)));
+      if (a <= 0) continue;
+      const lines = wrap(s.text);
+      const lamps = s.code >= 0 ? (s.show || st.codes[s.code].map((_, k) => k)) : null;
+      const lampH = lamps ? 26 : 0, lampW = lamps ? lamps.length * 24 + 8 : 0;
+      const w = Math.max(lampW, ...lines.map((t) => ctx.measureText(t).width)) + 22, h = lines.length * 18 + 12 + lampH;
+      const sx = Math.max(cam.x + w / 2 + 6, Math.min(cam.x + v.w - w / 2 - 6, s.x));
+      ctx.globalAlpha = a;
+      ctx.fillStyle = 'rgba(15,27,37,.35)'; rr(sx - w / 2 + 2, s.y + 3, w, h, 9); ctx.fill();
+      ctx.fillStyle = PAPER; rr(sx - w / 2, s.y, w, h, 9); ctx.fill();
+      if (lamps) {
+        lamps.forEach((k, n) => {
+          const lx = sx - (lamps.length - 1) * 12 + n * 24, ly = s.y + 17;
+          const owner = lv.switches[lv.links[s.code].code[k] - P].owner;
+          ctx.fillStyle = COL[owner]; rr(lx - 10, ly - 10, 20, 20, 6); ctx.fill();
+          ctx.fillStyle = INK; rr(lx - 7, ly - 7, 14, 14, 4); ctx.fill();
+          ctx.fillStyle = st.codes[s.code][k] ? GLOW : '#31475a'; dot(lx, ly, 4.5);
+        });
+      }
+      ctx.fillStyle = INK; lines.forEach((t, k) => ctx.fillText(t, sx, s.y + lampH + 15 + k * 18));
+      ctx.globalAlpha = 1;
+    }
+
+    // 캐릭터: 상대(또는 쉬는 쪽)를 먼저, 내가 조작하는 쪽을 위에
+    const mine = focusRole();
+    drawChar(other(mine), false); drawChar(mine, !!G.role);
+
+    // 효과
+    for (const p of G.fx) {
+      ctx.globalAlpha = Math.min(1, p.life / (p.max * 0.5));
+      if (p.text) {
+        ctx.font = `12px ${BODY_FONT}`; const w = ctx.measureText(p.text).width + 16;
+        ctx.fillStyle = INK; rr(p.x - w / 2, p.y - 11, w, 22, 11); ctx.fill();
+        ctx.fillStyle = PAPER; ctx.fillText(p.text, p.x, p.y);
+      } else { ctx.fillStyle = p.color; ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size); }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function wrap(text) {
+    if (text.length <= 13) return [text];
+    let cut = -1; const half = text.length / 2;
+    for (let i = 0; i < text.length; i++) if (text[i] === ' ' && (cut < 0 || Math.abs(i - half) < Math.abs(cut - half))) cut = i;
+    return cut < 0 ? [text] : [text.slice(0, cut), text.slice(cut + 1)];
+  }
+
+  function drawChar(role, marker) {
+    const c = G.st.chars[role], f = G.st.frame;
+    const cx = c.x + c.w / 2, by = c.y + c.h;
+    const air = !c.g, k = air ? Math.max(-0.1, Math.min(0.12, -(c.vy || 0) / 4200)) : 0;
+    const walk = c.g && Math.abs(c.vx) > 12 ? Math.sin(f * 0.42) * 1.6 : 0;
+    ctx.save();
+    ctx.translate(cx, by);
+    if (c.g) { ctx.fillStyle = 'rgba(15,27,37,.3)'; ctx.beginPath(); ctx.ellipse(0, 1, c.w * 0.55, 3, 0, 0, 7); ctx.fill(); }
+    ctx.scale(1 - k, 1 + k);
+    ctx.translate(0, -Math.abs(walk) * 0.6);
+    if (role === 'h') {
+      const w = 30, h = 24;
+      ctx.fillStyle = COL.h; rr(-w / 2, -h, w, h, 9); ctx.fill();
+      ctx.save(); rr(-w / 2, -h, w, h, 9); ctx.clip(); ctx.fillStyle = COL2.h; ctx.fillRect(-w / 2, -7, w, 7); ctx.restore();
+      ctx.fillStyle = INK;
+      ctx.beginPath(); ctx.arc(c.f * 3 - 5, -13, 2.3, 0, 7); ctx.arc(c.f * 3 + 5, -13, 2.3, 0, 7); ctx.fill();
+      ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(c.f * 3 - 2.5, -8.5); ctx.quadraticCurveTo(c.f * 3, -6.8, c.f * 3 + 2.5, -8.5); ctx.stroke();
+    } else {
+      const h = 28;
+      if (c.gl) {
+        const flap = Math.sin(f * 0.5) * 2;
+        ctx.fillStyle = COL2.l;
+        ctx.beginPath(); ctx.moveTo(-6, -17); ctx.lineTo(-21, -22 + flap); ctx.lineTo(-7, -9); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(6, -17); ctx.lineTo(21, -22 + flap); ctx.lineTo(7, -9); ctx.closePath(); ctx.fill();
+      } else {
+        ctx.fillStyle = COL2.l;
+        ctx.beginPath(); ctx.moveTo(-c.f * 5, -15); ctx.lineTo(-c.f * 15, -11 + walk); ctx.lineTo(-c.f * 6, -8); ctx.closePath(); ctx.fill();
+      }
+      ctx.fillStyle = COL.l;
+      ctx.beginPath(); ctx.moveTo(0, -h - 3);
+      ctx.bezierCurveTo(8, -h + 6, 10.5, -16, 10.5, -10.5); ctx.arc(0, -10.5, 10.5, 0, Math.PI);
+      ctx.bezierCurveTo(-10.5, -16, -8, -h + 6, 0, -h - 3); ctx.fill();
+      ctx.fillStyle = INK;
+      ctx.beginPath(); ctx.arc(c.f * 2.5 - 4, -12.5, 2, 0, 7); ctx.arc(c.f * 2.5 + 4, -12.5, 2, 0, 7); ctx.fill();
+    }
+    ctx.restore();
+    if (marker) {
+      const y = c.y - 12 + Math.sin(f * 0.1) * 2 - (role === 'l' ? 4 : 0);
+      ctx.fillStyle = PAPER; ctx.beginPath(); ctx.moveTo(cx - 6, y - 7); ctx.lineTo(cx + 6, y - 7); ctx.lineTo(cx, y); ctx.closePath(); ctx.fill();
+    }
+  }
+
+  /** 화면 밖에 있는 짝꿍 쪽을 가리키는 화살표. */
+  function drawPointer(W, H) {
+    if (!G.role) return;
+    const who = other(focusRole()), o = G.st.chars[who], v = G.view;
+    const x = (o.x + o.w / 2 - G.cam.x) * v.s, y = (o.y + o.h / 2 - G.cam.y) * v.s;
+    if (x >= 0 && x <= W && y >= 0 && y <= H) return;
+    const u = 20 * v.dpr;
+    const px = Math.max(u, Math.min(W - u, x)), py = Math.max(u * 3.2, Math.min(H - u - v.inset * v.s, y));
+    ctx.save(); ctx.translate(px, py); ctx.rotate(Math.atan2(y - py, x - px));
+    ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(0, 0, u * 0.8, 0, 7); ctx.fill();
+    ctx.fillStyle = COL[who];
+    ctx.beginPath(); ctx.moveTo(u * 0.5, 0); ctx.lineTo(-u * 0.32, -u * 0.42); ctx.lineTo(-u * 0.32, u * 0.42); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+
+  function render() {
+    const W = cv.width, H = cv.height, v = G.view;
+    const g = camGoal();
+    G.cam.x += (g.x - G.cam.x) * 0.14; G.cam.y += (g.y - G.cam.y) * 0.12;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    drawSky(W, H);
+    ctx.setTransform(v.s, 0, 0, v.s, -Math.round(G.cam.x * v.s), -Math.round(G.cam.y * v.s));
+    drawWorld();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    drawPointer(W, H);
+  }
+
+  // ── 입력 ──
+  function bindPad() {
+    const dpad = $('dpad'), bl = $('bl'), br = $('br'), bj = $('bj');
+    let dpId = null;
+    const setDir = (e) => {
+      const r = dpad.getBoundingClientRect(), left = e.clientX < r.left + r.width / 2;
+      G.input.l = left; G.input.r = !left;
+      bl.classList.toggle('on', left); br.classList.toggle('on', !left);
+    };
+    const clearDir = () => { dpId = null; G.input.l = G.input.r = false; bl.classList.remove('on'); br.classList.remove('on'); };
+    dpad.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); dpId = e.pointerId;
+      try { dpad.setPointerCapture(e.pointerId); } catch (err) { /* 일부 브라우저 */ }
+      setDir(e);
+    });
+    dpad.addEventListener('pointermove', (e) => { if (e.pointerId === dpId) setDir(e); });
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) dpad.addEventListener(t, (e) => { if (e.pointerId === dpId) clearDir(); });
+
+    let jId = null;
+    const jOff = () => { jId = null; G.input.j = false; bj.classList.remove('on'); };
+    bj.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); jId = e.pointerId; G.input.j = true; bj.classList.add('on');
+      try { bj.setPointerCapture(e.pointerId); } catch (err) { /* 일부 브라우저 */ }
+    });
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) bj.addEventListener(t, (e) => { if (e.pointerId === jId) jOff(); });
+
+    $('bs').addEventListener('click', swap);
+    for (const el of [dpad, bj, cv]) el.addEventListener('contextmenu', (e) => e.preventDefault());
+    window.addEventListener('blur', () => { clearDir(); jOff(); });
+  }
+
+  function swap() {
+    if (!G.role || partnerIsRemote()) return;
+    G.active = other(G.active);
+    refreshUi();
+  }
+  function bindKeys() {
+    const map = { ArrowLeft: 'l', a: 'l', A: 'l', ArrowRight: 'r', d: 'r', D: 'r', ' ': 'j', ArrowUp: 'j', w: 'j', W: 'j' };
+    window.addEventListener('keydown', (e) => {
+      if (e.target && e.target.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter') && !$('lobby').hidden) return;
+      const k = map[e.key];
+      if (k) { G.input[k] = true; e.preventDefault(); }
+      else if ((e.key === 'Tab' || e.key === 'q' || e.key === 'Q') && $('lobby').hidden && !e.repeat) { swap(); e.preventDefault(); }
+    });
+    window.addEventListener('keyup', (e) => { const k = map[e.key]; if (k) G.input[k] = false; });
+  }
+  function bindMenu() {
+    const menu = $('menu'), bm = $('bm');
+    const close = () => { menu.hidden = true; bm.setAttribute('aria-expanded', 'false'); };
+    bm.addEventListener('click', () => { menu.hidden = !menu.hidden; bm.setAttribute('aria-expanded', String(!menu.hidden)); });
+    cv.addEventListener('pointerdown', close);
+    $('mSpawn').addEventListener('click', () => { if (G.role) Core.toSpawn(G.st, focusRole()); snapCam(); close(); });
+    $('mRole').addEventListener('click', () => { dropRole(''); refreshUi(); close(); });
+    $('mReset').addEventListener('click', () => { setProg(0); close(); });
+    $('again').addEventListener('click', () => setProg(0));
+    $('pickH').addEventListener('click', () => pickRole('h'));
+    $('pickL').addEventListener('click', () => pickRole('l'));
+    $('copyLink').addEventListener('click', () => {
+      // 휴대폰에서는 공유 창을, 안 되면 주소를 복사한다(누른 순간에만 허용되는 기능이라 여기서 바로 부른다)
+      const url = location.href, done = (t) => { $('copyLink').textContent = t; setTimeout(() => { $('copyLink').textContent = '초대 링크 보내기'; }, 2500); };
+      if (navigator.share) { navigator.share({ title: '뭉치와 나래', url }).then(() => done('보냈어요'), () => {}); return; }
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(() => done('주소를 복사했어요'), () => done('주소창의 주소를 보내 주세요'));
+      else done('주소창의 주소를 보내 주세요');
+    });
+  }
+
+  // ── 시작 ──
+  function start(kept) {
+    load();
+    if (kept && typeof kept === 'object') {
+      if (kept.v === DATA_VER) G.prog = Core.syncLevel(G.prog, kept.prog);
+      if (kept.role === 'h' || kept.role === 'l') { G.role = G.active = kept.role; $('lobby').hidden = true; }
+    }
+    bindPad(); bindKeys(); bindMenu();
+    applyProg();
+    resize();
+    window.addEventListener('resize', resize);
+    if (window.ResizeObserver) new ResizeObserver(resize).observe($('stage'));
+    if (G.role) banner(`${G.st.lv + 1} / ${LEVELS.length}`, LEVELS[G.st.lv].name, 150);
+    initNet();
+    refreshUi();
+    if (document.fonts && document.fonts.load) {
+      const txt = LEVELS.map((l) => l.signs.map((s) => s.text).join('')).join('') + '나래가 타고 있어 못 뛰어요 뭉치만 켤 수 있어요';
+      document.fonts.load(`13px "Gowun Dodum"`, txt).catch(() => {});
+    }
+    let last = performance.now(), acc = 0;
+    const frame = (now) => {
+      acc += Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
+      let n = 0;
+      while (acc >= DT && n < 6) { tick(); acc -= DT; n++; }
+      if (n === 6) acc = 0;
+      render();
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }
+
+  // 새 버전이 게시되어 페이지가 다시 열려도 고른 캐릭터와 진행도는 이어 간다
+  window.__game = G;   // 자동 검증에서 상태를 읽는 용도
+  const hot = window.claude && window.claude.hot;
+  if (hot && hot.snapshot) hot.snapshot(() => ({ v: DATA_VER, role: G.role, prog: G.prog }));
+  if (hot && hot.ready) hot.ready(start); else start(hot && hot.data ? hot.data : {});
+})();
+</script>
+</body>
+</html>

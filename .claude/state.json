@@ -1,0 +1,24 @@
+{
+  "project": "뭉치와 나래 (2인 협동 퍼즐 점프 게임)",
+  "completed": [
+    "src/core/core.js (규칙, 스테이지 5개)",
+    "src/io/relay.js (계정 없는 연결)",
+    "src/config/config.js",
+    "src/ui/ui.js",
+    "tests/core.test.js (44개)",
+    "tests/relay.test.js",
+    "docs/"
+  ],
+  "current": "GitHub 저장소 dynamicflow9/munchi 에 올림 — Pages 켜기와 실제 주소 확인",
+  "known_issues": [
+    "실제 공개 중계 서버(EMQX, HiveMQ)와의 연결은 로컬 중계 서버로만 확인함",
+    "실제 폰 두 대에서의 지연과 조작감은 확인하지 못함",
+    "공개 중계 서버는 서비스 보장이 없음"
+  ],
+  "next": [
+    "실제 폰 두 대로 연결 확인",
+    "효과음",
+    "스테이지 추가"
+  ],
+  "tokens_used": null
+}
