@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>뭉치와 나래</title>
-<meta name="claude:search" content="둘이서 각자 폰으로 접속해 함께 깨는 2인 협동 횡스크롤 퍼즐 점프 게임. 무거운 뭉치와 가벼운 나래 중 하나를 골라, 스위치를 치고 내 화면에만 보이는 길·단서·노래를 말로 알려 주며 스테이지를 지나간다. 6스테이지부터는 꾸벅이·메아리·부엉 선생·묵직이 같은 문지기가 길을 막고, 싸우는 대신 수수께끼를 풀어 달랜다. 종이를 오려 겹친 듯한 해 질 녘 풍경에 겨자색과 산호색 두 주인공이 나온다. 협동 플랫포머, 2인용 퍼즐 액션, co-op platformer.">
+<meta name="claude:search" content="둘이서 각자 폰으로 접속해 함께 깨는 2인 협동 횡스크롤 퍼즐 점프 게임. 무거운 뭉치와 가벼운 나래 중 하나를 골라, 스위치를 치고 내 화면에만 보이는 길·단서·노래를 말로 알려 주며 스테이지를 지나간다. 꾸벅이·메아리·부엉 선생·묵직이 같은 문지기는 싸우는 대신 수수께끼를 풀어 달래고, 상자를 밀고 열쇠·등불·깃털·돌을 주워 쓰는 스테이지도 있다. 종이를 오려 겹친 듯한 해 질 녘 풍경에 겨자색과 산호색 두 주인공이 나온다. 협동 플랫포머, 2인용 퍼즐 액션, co-op platformer.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Gowun+Dodum&display=swap" rel="stylesheet">
@@ -89,8 +89,11 @@ button:focus-visible{outline:3px solid var(--glow);outline-offset:3px}
 .acts{display:flex;align-items:flex-end;gap:10px}
 #bj{width:92px;height:92px;border-radius:50%;background:var(--paper);color:var(--ink);font-family:var(--display);font-size:22px;box-shadow:0 6px 0 #b9ad92;touch-action:none;transition:transform .06s,box-shadow .06s}
 #bj.on{transform:translateY(5px);box-shadow:0 1px 0 #b9ad92}
-#bs{height:56px;padding:0 16px;border-radius:16px;background:#22394a;font-size:12px;line-height:1.25;touch-action:none}
-#bs b{display:block;font-family:var(--display);font-weight:400;font-size:16px}
+.side{display:flex;flex-direction:column;justify-content:flex-end;gap:7px;min-width:76px}
+#bs{height:42px;padding:0 10px;border-radius:14px;background:#22394a;font-size:12px;line-height:1.2;touch-action:none;white-space:nowrap}
+#bs b{font-family:var(--display);font-weight:400;font-size:15px;margin-left:5px}
+#bd{height:42px;padding:0 10px;border-radius:14px;background:var(--glow);color:var(--ink);font-family:var(--display);font-size:17px;box-shadow:0 4px 0 #b9a565;touch-action:none}
+#bd:active{transform:translateY(3px);box-shadow:0 1px 0 #b9a565}
 @media (orientation:landscape) and (max-height:560px){
   #app{display:block}
   #stage{position:absolute;inset:0}
@@ -105,7 +108,10 @@ button:focus-visible{outline:3px solid var(--glow);outline-offset:3px}
 <div id="pad">
   <div id="dpad" role="group" aria-label="왼쪽·오른쪽 이동"><i id="bl" aria-hidden="true">◀</i><i id="br" aria-hidden="true">▶</i></div>
   <div class="acts">
-    <button id="bs" hidden>바꾸기<b id="bsName">나래</b></button>
+    <div class="side">
+      <button id="bd" hidden>줍기</button>
+      <button id="bs" hidden>바꾸기<b id="bsName">나래</b></button>
+    </div>
     <button id="bj" aria-label="점프">점프</button>
   </div>
 </div>
@@ -160,7 +166,7 @@ button:focus-visible{outline:3px solid var(--glow);outline-offset:3px}
     </div>
     <div id="lobbyStatus"><i class="dot" id="lobbyDot"></i><span id="lobbyText">같이 할 사람이 이 페이지를 열면 자동으로 연결돼요. 혼자서도 두 캐릭터를 번갈아 조작해 연습할 수 있어요.</span></div>
     <div id="invite" hidden><span>방 코드 <b id="roomCode"></b></span><button id="copyLink">초대 링크 보내기</button></div>
-    <p class="how">조작: 왼쪽 아래 ◀ ▶ 로 이동, 오른쪽 아래 버튼으로 점프. 스위치 블록은 밑에서 뛰어 머리로 쳐요. 둘 다 출구에 서면 다음 스테이지로 넘어가요. 막히면 오른쪽 위 ⋯ 메뉴의 힌트를 보세요. 키보드는 방향키와 스페이스.</p>
+    <p class="how">조작: 왼쪽 아래 ◀ ▶ 로 이동, 오른쪽 아래 버튼으로 점프. 물건 위에 서면 줍기 버튼이 나와요. 스위치 블록은 밑에서 뛰어 머리로 쳐요. 둘 다 출구에 서면 다음 스테이지로 넘어가요. 막히면 오른쪽 위 ⋯ 메뉴의 힌트를 보세요. 키보드는 방향키와 스페이스, 줍기·놓기는 E.</p>
   </div>
 </section>
 <section id="stages" class="cover" hidden aria-labelledby="stTtl">
@@ -192,6 +198,8 @@ button:focus-visible{outline:3px solid var(--glow);outline-offset:3px}
 <script id="sound">/*__SOUND__*/</script>
 
 <script id="guard">/*__GUARD__*/</script>
+
+<script id="props">/*__PROPS__*/</script>
 
 <script>/*__UI__*/</script>
 </body>

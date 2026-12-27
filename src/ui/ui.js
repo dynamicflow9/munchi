@@ -19,7 +19,8 @@
     prog: { lv: 0, ls: 0 },     // 진행도(스테이지, 순번) — 두 기기가 이 값을 맞춘다. 순번은 조합 자물쇠의 답도 정한다
     st: Core.newState(0, 0),
     ctl: { h: 'local', l: 'local' },
-    input: { l: false, r: false, j: false },
+    input: { l: false, r: false, j: false, d: false },   // d = 줍기·놓기
+    release: { j: false, d: false },                     // 터치 버튼에서 손을 뗐음(다음 프레임에 반영)
     seen: new Set(),            // 내 화면에 안 보이지만 밟아 본 땅(흐릿하게 표시)
     cam: { x: 0, y: 0 }, view: { w: 352, h: 336, s: 1, inset: 0, dpr: 1 },
     clearAt: 0, fx: [], bannerOff: 0, uiTick: 0,
@@ -102,7 +103,7 @@
   }
   function dropRole(msg) {
     G.role = null;
-    G.input.l = G.input.r = G.input.j = false;
+    G.input.l = G.input.r = G.input.j = G.input.d = false; G.release.j = G.release.d = false;
     $('lobby').hidden = false;
     if (msg) { $('lobbyText').textContent = msg; G.lobbyHold = G.uiTick + 240; }
     netSend(true);
@@ -194,6 +195,7 @@
     const playing = G.role && !ended() && $('lobby').hidden;
     if (playing) inputs[focusRole()] = G.input;
     const ev = Core.step(G.st, inputs, G.ctl);
+    for (const k of ['j', 'd']) if (G.release[k]) { G.input[k] = false; G.release[k] = false; }   // 손을 뗀 것은 한 프레임 뒤에 반영
     for (const e of ev) onEvent(e);
     hearSwitches(ev);
     hearPartner();
@@ -205,7 +207,21 @@
     netSend(false);
     stepFx();
     if (G.bannerOff && G.uiTick >= G.bannerOff) { $('banner').classList.remove('show'); G.bannerOff = 0; }
+    if (G.uiTick % 6 === 0) refreshItemButton(playing);
     if (G.uiTick % 20 === 0) refreshUi();
+  }
+
+  /** 줍기·놓기 버튼: 들고 있으면 '놓기', 주울 것 위에 서 있으면 '줍기', 아니면 숨긴다. */
+  function refreshItemButton(playing) {
+    let label = '';
+    if (playing && G.st.items.length) {
+      const r = focusRole();
+      label = Core.heldIndex(G.st, r) >= 0 ? '놓기' : (Core.canPick(G.st, r) >= 0 ? '줍기' : '');
+    }
+    if (label === G.itemLabel) return;
+    G.itemLabel = label;
+    $('bd').hidden = !label;
+    if (label) $('bd').textContent = label;
   }
 
   /** 짝꿍이 켠 스위치는 내 기기에서 사건이 생기지 않는다. 값이 바뀐 것을 보고 딸깍 소리를 낸다. */
@@ -317,6 +333,15 @@
       const b = lv.bosses.find((g) => g.gate === +who || g.tunes.indexOf(+who) >= 0), f = G.st.chars[focusRole()];
       const text = what === 'tunemiss' ? '앗, 처음부터 다시!' : '땡! 문제가 바뀌었어요';
       say(text, b ? b.x : f.x, b ? b.y - Guard.top(b) - 26 : f.y - 30);
+    }
+    if (what === 'push' || what === 'cratehome') {
+      const cr = G.st.crates[+who];
+      for (let i = 0; i < 5; i++) puff(cr.tx * T + T / 2, (cr.ty + 1) * T, (i - 2) * 30, -24 - Math.random() * 30, what === 'push' ? 'rgba(244,236,217,.5)' : GLOW, 2.5, 22);
+    }
+    if (what === 'pushno') { const h = G.st.chars.h; say('나래가 타고 있어 못 밀어요', h.x + h.w / 2, h.y - 34); }
+    if (what === 'unlock') {
+      const li = lv.items[+who].opens, t = lv.links[li].tiles[0];
+      for (let i = 0; i < 14; i++) puff(t.x * T + T / 2, t.y * T + T / 2, (i - 6.5) * 22, -70 - Math.random() * 50, GLOW, 3, 34);
     }
     if (what === 'scalestep') {
       const p = lv.plates[lv.links[+who].scale.plate];
@@ -588,7 +613,8 @@
     } else if (b.kind === 'bueong') {
       const cl = st.clues[b.gate], mine = !cl ? [] : me ? cl[me] : cl.h.concat(cl.l);
       for (const c of mine) text(Core.clueText(c));
-      out.push({ t: me ? `나머지 단서는 ${NAME[other(me)]}에게 있어요` : '블록을 맞추고 종을 쳐요', dim: true });
+      const how = lv.links[b.gate].pick ? '진짜 열쇠를 문에 대 보렴' : '블록을 맞추고 종을 쳐요';
+      out.push({ t: me ? `나머지 단서는 ${NAME[other(me)]}에게 있어요` : how, dim: true });
     } else if (b.kind === 'mukjik') {
       const sc = lv.links[b.gate].scale, k = st.mono[b.gate], teller = k % 2 === 0 ? 'h' : 'l';
       out.push({ w: sc.n * 18, h: 16, draw(x, y) {                  // 몇 번째인지
@@ -602,8 +628,7 @@
     }
     return out;
   }
-  function drawGuards(lv, st, me, fc, cam, v) {
-    G.bubbles = [];                                                // 이번 프레임에 그린 말풍선 자리(쪽지가 피해 간다)
+  function drawGuardSprites(lv, st, me, fc) {
     lv.bosses.forEach((b, i) => {
       const calm = G.calmOf === st ? G.calm[i] || 0 : 0, sing = singInfo(b, me);
       Guard.draw(ctx, {
@@ -612,6 +637,9 @@
         eyes: b.eyes.map((k) => ({ color: LINK_COL[k % LINK_COL.length], open: st.links[k] })),
       });
     });
+  }
+  function drawGuardBubbles(lv, st, me, fc, cam, v) {
+    G.bubbles = [];                                                // 이번 프레임에 그린 말풍선 자리(쪽지가 피해 간다)
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `13px ${BODY_FONT}`;
     lv.bosses.forEach((b, i) => {                                  // 말풍선: 가까이 가면 보이고, 화면 밖으로 나가지 않게 붙잡아 둔다
       const d = Math.abs(fc.x + fc.w / 2 - b.x), a = Math.max(0, Math.min(1, 1 - (d - 11 * T) / (3 * T)));
@@ -673,6 +701,7 @@
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
         const i = y * lv.w + x;
+        if (lv.peg[i]) Props.peg(ctx, x * T, y * T);
         if (lv.fake[i]) { if (lv.fake[i] === eye) drawGround(lv, x, y, y > 0 && !looks(x, y - 1)); continue; }
         if (!lv.solid[i]) continue;
         if (lv.swAt[i] >= 0) {
@@ -702,6 +731,7 @@
         ctx.fillStyle = color; ctx.fillRect(tx * T + 6, ty0 * T, 20, hgt);
         ctx.fillStyle = 'rgba(15,27,37,.22)';
         for (let yy = ty0 * T + 10; yy < ty0 * T + hgt - 4; yy += 14) ctx.fillRect(tx * T + 6, yy, 20, 3);
+        if ((lk.key || lk.pick) && open < 0.5) Props.keyhole(ctx, tx * T + 16, ty0 * T + hgt / 2);
         if (lk.code && open < 0.5) {                            // 조합 자물쇠 표시
           const ly = ty0 * T + hgt / 2;
           ctx.fillStyle = INK; rr(tx * T + 9, ly - 7, 14, 13, 3); ctx.fill();
@@ -722,6 +752,7 @@
     const fxs = plateEffects(lv);
     lv.plates.forEach((p, i) => {
       if (p.scale) { drawPan(p, st.weight[i]); return; }
+      if (p.who === 'light') { Props.flower(ctx, p.x + p.w / 2, p.y + p.h, st.plates[i], f); return; }
       const down = st.plates[i], hgt = down ? 2 : 6, fx = fxs[i];
       const main = fx.find((e) => !e.off) || fx[0];
       if (p.need > 1) {                                           // 무게 발판: 필요한 무게만큼 점, 올라선 만큼 켜진다
@@ -765,22 +796,51 @@
     });
 
     const fc = st.chars[focusRole()];
-    drawGuards(lv, st, me, fc, cam, v);
+    drawGuardSprites(lv, st, me, fc);
 
-    // 안내 쪽지(어떤 쪽지는 한쪽 화면에만 보인다. 조합 쪽지는 등불 줄로 답을 보여 준다)
+    // 상자와 놓여 있는 아이템
+    for (const cr of st.crates) if (cr.ty < lv.h) Props.crate(ctx, cr.rx, cr.ry);
+    const itemLook = (i) => ({ n: lv.items[i].n, only: lv.items[i].only, frame: f, font: BODY_FONT });
+    st.items.forEach((it, i) => { if (!it.holder && !it.used) Props.item(ctx, lv.items[i].kind, it.x, it.y, itemLook(i)); });
+
+    drawSigns(lv, st, me, fc, cam, v, true);                       // 빛이 닿아야 보이는 쪽지(어둠 밑에 그린다)
+
+    // 캐릭터: 상대(또는 쉬는 쪽)를 먼저, 내가 조작하는 쪽을 위에. 든 것은 머리 위에
+    const mine = focusRole();
+    for (const r of [other(mine), mine]) {
+      drawChar(r, r === mine && !!G.role);
+      const hi = Core.heldIndex(st, r), c = st.chars[r];
+      if (hi >= 0) Props.item(ctx, lv.items[hi].kind, c.x + c.w / 2, c.y - (r === 'l' ? 5 : 1), { ...itemLook(hi), held: true });
+    }
+
+    // 효과(조각들. 글자는 어둠 위에 따로 그린다)
+    for (const p of G.fx) {
+      if (p.text || p.glyph) continue;
+      ctx.globalAlpha = Math.min(1, p.life / (p.max * 0.5));
+      ctx.fillStyle = p.color; ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /** 안내 쪽지. lit = true면 '빛이 닿아야 보이는 쪽지'만(제자리에, 어둠 밑), false면 나머지(화면 안에 붙잡아 두고, 어둠 위). */
+  function drawSigns(lv, st, me, fc, cam, v, lit) {
+    const P = lv.plates.length;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `13px ${BODY_FONT}`;
     for (const s of lv.signs) {
+      if (s.lit !== lit) continue;
       if (s.for && me && s.for !== me) continue;
-      const d = Math.abs(fc.x + fc.w / 2 - s.x), a = Math.max(0, Math.min(1, 1 - (d - 6 * T) / (3 * T)));
+      const d = Math.abs(fc.x + fc.w / 2 - s.x), a = lit ? 1 : Math.max(0, Math.min(1, 1 - (d - 6 * T) / (3 * T)));
       if (a <= 0) continue;
       const lines = wrap(s.text);
       const lamps = s.code >= 0 ? (s.show || st.codes[s.code].map((_, k) => k)) : null;
       const lampH = lamps ? 26 : 0, lampW = lamps ? lamps.length * 24 + 8 : 0;
       const w = Math.max(lampW, ...lines.map((t) => ctx.measureText(t).width)) + 22, h = lines.length * 18 + 12 + lampH;
-      const sx = Math.max(cam.x + w / 2 + 6, Math.min(cam.x + v.w - w / 2 - 6, s.x));
+      const sx = lit ? s.x : Math.max(cam.x + w / 2 + 6, Math.min(cam.x + v.w - w / 2 - 6, s.x));
       let sy = s.y;                                                 // 문지기 말풍선과 겹치면 그 위로 비켜 준다
-      for (const bb of G.bubbles) {
-        if (sx - w / 2 < bb.x + bb.w && sx + w / 2 > bb.x && sy < bb.y + bb.h && sy + h > bb.y) sy = bb.y - h - 6;
+      if (!lit) {
+        for (const bb of G.bubbles) {
+          if (sx - w / 2 < bb.x + bb.w && sx + w / 2 > bb.x && sy < bb.y + bb.h && sy + h > bb.y) sy = bb.y - h - 6;
+        }
       }
       ctx.globalAlpha = a;
       ctx.fillStyle = 'rgba(15,27,37,.35)'; rr(sx - w / 2 + 2, sy + 3, w, h, 9); ctx.fill();
@@ -797,22 +857,65 @@
       ctx.fillStyle = INK; lines.forEach((t, k) => ctx.fillText(t, sx, sy + lampH + 15 + k * 18));
       ctx.globalAlpha = 1;
     }
+  }
 
-    // 캐릭터: 상대(또는 쉬는 쪽)를 먼저, 내가 조작하는 쪽을 위에
-    const mine = focusRole();
-    drawChar(other(mine), false); drawChar(mine, !!G.role);
-
-    // 효과
+  /** 어둠 위에 그리는 것: 문지기 말풍선, 쪽지, 떠오르는 글자. */
+  function drawOverlay() {
+    const st = G.st, lv = LEVELS[st.lv], me = eyes(), fc = st.chars[focusRole()];
+    drawGuardBubbles(lv, st, me, fc, G.cam, G.view);
+    drawSigns(lv, st, me, fc, G.cam, G.view, false);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (const p of G.fx) {
+      if (!p.text && !p.glyph) continue;
       ctx.globalAlpha = Math.min(1, p.life / (p.max * 0.5));
       if (p.glyph) { ctx.font = `18px ${BODY_FONT}`; ctx.fillStyle = p.color; ctx.fillText(p.glyph, p.x, p.y); }
-      else if (p.text) {
+      else {
         ctx.font = `12px ${BODY_FONT}`; const w = ctx.measureText(p.text).width + 16;
         ctx.fillStyle = INK; rr(p.x - w / 2, p.y - 11, w, 22, 11); ctx.fill();
         ctx.fillStyle = PAPER; ctx.fillText(p.text, p.x, p.y);
-      } else { ctx.fillStyle = p.color; ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size); }
+      }
     }
     ctx.globalAlpha = 1;
+  }
+
+  /** 어두운 스테이지: 빛이 닿는 곳만 남기고 화면을 덮는다. 빛 = 등불(넓게), 캐릭터·출구·문지기·켜진 것(좁게). */
+  function drawDark(W, H) {
+    const st = G.st, lv = LEVELS[st.lv];
+    if (!lv.dark) return;
+    const v = G.view, q = 0.5, w = Math.ceil(W * q), h = Math.ceil(H * q), k = v.s * q;
+    const dc = G.darkCv || (G.darkCv = document.createElement('canvas'));
+    if (dc.width !== w || dc.height !== h) { dc.width = w; dc.height = h; }
+    const d = dc.getContext('2d');
+    d.globalCompositeOperation = 'source-over';
+    d.clearRect(0, 0, w, h);
+    d.fillStyle = 'rgba(6,11,17,.94)'; d.fillRect(0, 0, w, h);
+    d.globalCompositeOperation = 'destination-out';
+    const light = (x, y, r) => {
+      const sx = (x - G.cam.x) * k, sy = (y - G.cam.y) * k, sr = r * k;
+      if (sx < -sr || sy < -sr || sx > w + sr || sy > h + sr) return;
+      const g = d.createRadialGradient(sx, sy, sr * 0.3, sx, sy, sr);
+      g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      d.fillStyle = g; d.fillRect(sx - sr, sy - sr, sr * 2, sr * 2);
+    };
+    for (const r of ROLES) { const c = st.chars[r]; light(c.x + c.w / 2, c.y + c.h / 2, 1.8 * T); }
+    st.items.forEach((it, i) => {
+      if (it.used) return;
+      const p = Core.itemPos(st, i);
+      if (lv.items[i].kind === 'lantern') light(p.x, p.y - 12, (4.6 + Math.sin(st.frame * 0.13) * 0.08) * T);
+      else if (!it.holder) light(p.x, p.y - 10, 0.8 * T);
+    });
+    light(lv.exit.x + lv.exit.w / 2, lv.exit.y + lv.exit.h * 0.55, 2.4 * T);
+    lv.switches.forEach((sw, i) => { if (st.sw[i] || (G.flash.get(i) || 0) > st.frame) light(sw.tx * T + T / 2, sw.ty * T + T / 2, T); });
+    lv.plates.forEach((p, i) => {
+      if (p.who === 'light' && st.plates[i]) light(p.x + p.w / 2, p.y - 16, 1.5 * T);
+      if (p.scale) light(p.x + p.w / 2, p.y + 14, 1.4 * T);
+    });
+    lv.bosses.forEach((b, i) => {                                   // 날아오른 문지기는 빛도 따라 올라간다
+      const up = (b.kind === 'meari' || b.kind === 'bueong') ? (G.calm[i] || 0) * 80 * (b.mini ? 0.64 : 1) : 0;
+      light(b.x, b.y - 36 - up, (b.mini ? 1.2 : 1.7) * T);
+    });
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(dc, 0, 0, W, H);
   }
 
   function wrap(text) {
@@ -860,7 +963,7 @@
     }
     ctx.restore();
     if (marker) {
-      const y = c.y - 12 + Math.sin(f * 0.1) * 2 - (role === 'l' ? 4 : 0);
+      const y = c.y - 12 + Math.sin(f * 0.1) * 2 - (role === 'l' ? 4 : 0) - (Core.heldIndex(G.st, role) >= 0 ? 22 : 0);
       ctx.fillStyle = PAPER; ctx.beginPath(); ctx.moveTo(cx - 6, y - 7); ctx.lineTo(cx + 6, y - 7); ctx.lineTo(cx, y); ctx.closePath(); ctx.fill();
     }
   }
@@ -888,6 +991,9 @@
     drawSky(W, H);
     ctx.setTransform(v.s, 0, 0, v.s, -Math.round(G.cam.x * v.s), -Math.round(G.cam.y * v.s));
     drawWorld();
+    drawDark(W, H);
+    ctx.setTransform(v.s, 0, 0, v.s, -Math.round(G.cam.x * v.s), -Math.round(G.cam.y * v.s));
+    drawOverlay();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     drawPointer(W, H);
   }
@@ -911,16 +1017,21 @@
     for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) dpad.addEventListener(t, (e) => { if (e.pointerId === dpId) clearDir(); });
 
     let jId = null;
-    const jOff = () => { jId = null; G.input.j = false; bj.classList.remove('on'); };
+    const jOff = () => { jId = null; G.release.j = true; bj.classList.remove('on'); };
     bj.addEventListener('pointerdown', (e) => {
-      e.preventDefault(); jId = e.pointerId; G.input.j = true; bj.classList.add('on');
+      e.preventDefault(); jId = e.pointerId; G.input.j = true; G.release.j = false; bj.classList.add('on');
       try { bj.setPointerCapture(e.pointerId); } catch (err) { /* 일부 브라우저 */ }
     });
     for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) bj.addEventListener(t, (e) => { if (e.pointerId === jId) jOff(); });
 
+    const bd = $('bd');
+    let dId = null;
+    const dOff = () => { dId = null; G.release.d = true; };       // 아주 짧게 눌러도 한 프레임은 눌린 것으로 친다
+    bd.addEventListener('pointerdown', (e) => { e.preventDefault(); dId = e.pointerId; G.input.d = true; G.release.d = false; });
+    for (const t of ['pointerup', 'pointercancel', 'pointerleave']) bd.addEventListener(t, (e) => { if (e.pointerId === dId) dOff(); });
     $('bs').addEventListener('click', swap);
     for (const el of [dpad, bj, cv]) el.addEventListener('contextmenu', (e) => e.preventDefault());
-    window.addEventListener('blur', () => { clearDir(); jOff(); });
+    window.addEventListener('blur', () => { clearDir(); jOff(); dOff(); });
   }
 
   function swap() {
@@ -930,7 +1041,7 @@
     refreshUi();
   }
   function bindKeys() {
-    const map = { ArrowLeft: 'l', a: 'l', A: 'l', ArrowRight: 'r', d: 'r', D: 'r', ' ': 'j', ArrowUp: 'j', w: 'j', W: 'j' };
+    const map = { ArrowLeft: 'l', a: 'l', A: 'l', ArrowRight: 'r', d: 'r', D: 'r', ' ': 'j', ArrowUp: 'j', w: 'j', W: 'j', ArrowDown: 'd', s: 'd', S: 'd', e: 'd', E: 'd' };
     window.addEventListener('keydown', (e) => {
       if (e.target && e.target.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter') && !$('lobby').hidden) return;
       const k = map[e.key];
@@ -1020,6 +1131,7 @@
     if (document.fonts && document.fonts.load) {
       const txt = LEVELS.map((l) => l.signs.map((s) => s.text).join('')).join('') + '나래가 타고 있어 못 뛰어요 뭉치만 켤 칠 수 있어요'
         + Object.values(CALM_SAY).join('') + '①②③④⑤⑥번은 켠다 끈다 같다 다르다 켜는 블록은 모두 개 것 중 맨 앞 뒤 블록끼리는 이웃하지 않는다 나머지 단서는 에게 있어요'
+        + '나래가 타고 있어 못 밀어요 진짜 열쇠를 문에 대 보렴 는 가짜 아니면 맨 끝에 있다 있지 않다 바로 옆에 홀수 짝수 보다 앞에 뒤에 줍기 놓기 '
         + '지금 0123456789 저울에 딱 만큼! 얼마인지는 말했어 노래는 들려요 높낮이를 알려 주세요 눈을 모두 감겨 쿨쿨 살금살금 지나가요 짹 잘 불렀어요 정답 지나가렴 좋아 앗 처음부터 다시 땡 문제가 바뀌었어요 ♪';
       document.fonts.load(`13px "Gowun Dodum"`, txt).catch(() => {});
     }

@@ -22,6 +22,19 @@ const SCENES = [
   { name: 's10-pips-l', lv: 10, role: 'l', vp: [390, 760], setup: () => { stand({ h: [20, 11], l: [23, 11] }); } },
   { name: 's10-duet-h', lv: 10, role: 'h', vp: [390, 760], setup: () => { const G = window.__game; G.st.mono[0] = 1; stand({ h: [50, 11], l: [52, 11] }); } },
   { name: 's10-owl-w', lv: 10, role: 'l', vp: [844, 390], setup: () => { const G = window.__game; G.st.mono[0] = 1; G.st.mono[1] = 1; stand({ h: [70, 11], l: [74, 11] }); } },
+  { name: 's11-crate', lv: 11, role: 'h', vp: [390, 760], setup: () => { stand({ h: [7, 11], l: [10, 10] }); } },
+  { name: 's11-scale', lv: 11, role: 'l', vp: [844, 390], setup: () => { const G = window.__game; G.st.crates[0].tx = 35; stand({ h: [36, 8], l: [33, 8] }); } },
+  { name: 's12-tunnel', lv: 12, role: 'h', vp: [390, 760], setup: () => { stand({ h: [7, 11], l: [5, 11] }); } },
+  { name: 's12-keys-h', lv: 12, role: 'h', vp: [390, 760], setup: () => { const G = window.__game; G.st.items[0].used = true; G.st.items[1].holder = 'h'; stand({ h: [36, 11], l: [40, 11] }); } },
+  { name: 's12-keys-w', lv: 12, role: 'l', vp: [844, 390], setup: () => { const G = window.__game; G.st.items[0].used = true; stand({ h: [36, 11], l: [41, 11] }); } },
+  { name: 's13-dark-start', lv: 13, role: 'h', vp: [390, 760], setup: () => { stand({ h: [5, 11], l: [9, 11] }); } },
+  { name: 's13-flower', lv: 13, role: 'l', vp: [390, 760], setup: () => { const G = window.__game; G.st.items[0].holder = 'l'; stand({ h: [12, 11], l: [14, 11] }); } },
+  { name: 's13-code', lv: 13, role: 'l', vp: [844, 390], setup: () => { const G = window.__game; G.st.items[0].holder = 'l'; stand({ h: [28, 11], l: [21, 8] }); } },
+  { name: 's13-boss', lv: 13, role: 'h', vp: [844, 390], setup: () => { const G = window.__game; G.st.items[0].holder = 'l'; G.st.sw[4] = true; stand({ h: [48, 11], l: [46, 11] }); } },
+  { name: 's14-start', lv: 14, role: 'h', vp: [844, 390], setup: () => { stand({ h: [8, 11], l: [11, 11] }); } },
+  { name: 's14-swap', lv: 14, role: 'l', vp: [390, 760], setup: () => { const G = window.__game; G.st.items[0].holder = 'l'; G.st.items[1].holder = 'h'; G.st.crates[0].tx = 12; stand({ h: [17, 11], l: [14, 8] }); } },
+  { name: 's15-keys', lv: 15, role: 'h', vp: [390, 760], setup: () => { const G = window.__game; G.st.items[0].holder = 'h'; stand({ h: [11, 11], l: [16, 11] }); } },
+  { name: 's15-scale', lv: 15, role: 'l', vp: [844, 390], setup: () => { const G = window.__game; G.st.mono[1] = 1; G.st.items[0].holder = 'l'; G.st.items[4].holder = 'h'; G.st.crates[0].tx = 33; stand({ h: [35, 11], l: [31, 11] }); } },
 ];
 
 (async () => {
@@ -140,6 +153,25 @@ const SCENES = [
     console.log('두 기기 6스테이지 꾸벅이:', JSON.stringify(k6[0]), '/', JSON.stringify(k6[1]));
     if (!k6.every((k) => k.lv === 5 && k.open && k.mono === 1 && k.calm)) errors.push('꾸벅이가 두 기기에서 함께 잠들지 않음');
     await A.page.screenshot({ path: `${out}/duo6-a.png` });
+    // 11스테이지: 뭉치가 상자를 민다 → 나래 기기에서도 상자가 옮겨진다
+    await A.page.click('#bm'); await A.page.click('#mStages'); await A.page.click('#stGrid button:nth-child(11)'); await sleep(1200);
+    await A.page.evaluate(() => stand({ h: [8, 11] })); await sleep(300);
+    await A.page.keyboard.down('ArrowRight'); await sleep(1500); await A.page.keyboard.up('ArrowRight'); await sleep(900);
+    const c11 = await Promise.all([A.page, B.page].map((p) => p.evaluate(() => ({ lv: window.__game.prog.lv, tx: window.__game.st.crates[1].tx, gate: window.__game.st.links[0] }))));
+    console.log('두 기기 11스테이지 상자:', JSON.stringify(c11[0]), '/', JSON.stringify(c11[1]));
+    if (!(c11[0].tx === 12 && c11[1].tx === 12 && c11[0].gate && c11[1].gate)) errors.push('상자 위치가 짝꿍 기기에 전해지지 않음');
+    // 12스테이지: 나래가 줍기 버튼으로 열쇠를 줍는다 → 뭉치 기기에서도 나래가 든 것으로 보인다. 놓으면 그 자리에 놓인다
+    await A.page.click('#bm'); await A.page.click('#mStages'); await A.page.click('#stGrid button:nth-child(12)'); await sleep(1200);
+    await B.page.evaluate(() => stand({ l: [35, 11] })); await sleep(500);
+    const btn1 = await B.page.evaluate(() => ({ hidden: document.getElementById('bd').hidden, text: document.getElementById('bd').textContent }));
+    await B.page.tap('#bd'); await sleep(900);
+    const k12 = await Promise.all([A.page, B.page].map((p) => p.evaluate(() => window.__game.st.items[2].holder)));
+    const btn2 = await B.page.evaluate(() => ({ hidden: document.getElementById('bd').hidden, text: document.getElementById('bd').textContent }));
+    await B.page.screenshot({ path: `${out}/duo12-b.png` });
+    await B.page.tap('#bd'); await sleep(900);
+    const d12 = await Promise.all([A.page, B.page].map((p) => p.evaluate(() => { const it = window.__game.st.items[2]; return [it.holder, Math.round(it.x)]; })));
+    console.log('두 기기 12스테이지 열쇠: 버튼', JSON.stringify(btn1), '→', JSON.stringify(btn2), '든 사람', k12.join('/'), '놓은 뒤', JSON.stringify(d12));
+    if (!(btn1.text === '줍기' && !btn1.hidden && btn2.text === '놓기' && k12[0] === 'l' && k12[1] === 'l' && d12[0][0] === null && d12[0][1] === d12[1][1])) errors.push('아이템 줍기·놓기가 두 기기에서 맞지 않음');
     await A.ctx.close(); await B.ctx.close();
   }
 
