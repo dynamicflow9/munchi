@@ -9,9 +9,9 @@
     "tests/relay.test.js",
     "docs/"
   ],
-  "current": "GitHub 저장소 dynamicflow9/munchi 에 올림 — Pages 켜기와 실제 주소 확인",
+  "current": "https://dynamicflow9.github.io/munchi/ 로 공개됨 — 실제 폰 두 대 연결 확인이 남음",
   "known_issues": [
-    "실제 공개 중계 서버(EMQX, HiveMQ)와의 연결은 로컬 중계 서버로만 확인함",
+    "실제 공개 중계 서버(EMQX, HiveMQ, Eclipse)와의 연결은 확인하지 못함 — 작업 환경의 브라우저와 셸에서 이 서버들로 나가는 웹소켓이 막혀 있음. 로컬 중계 서버로만 확인",
     "실제 폰 두 대에서의 지연과 조작감은 확인하지 못함",
     "공개 중계 서버는 서비스 보장이 없음"
   ],
