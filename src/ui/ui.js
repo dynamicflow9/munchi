@@ -81,6 +81,7 @@
   function pickRole(r) {
     if (G.net.partner[r]) return;
     G.role = r; G.active = r;
+    Sound.unlock(); Sound.play('pick');
     $('lobby').hidden = true;
     snapCam();
     banner(`${G.st.lv + 1} / ${LEVELS.length}`, LEVELS[G.st.lv].name, 150);
@@ -181,6 +182,7 @@
     if (playing) inputs[focusRole()] = G.input;
     const ev = Core.step(G.st, inputs, G.ctl);
     for (const e of ev) onEvent(e);
+    hearSwitches(ev);
     remember();
     if (G.st.cleared && !G.clearAt) G.clearAt = G.st.frame + 110;
     if (G.clearAt && G.st.frame >= G.clearAt && !ended()) setProg(G.st.lv + 1);
@@ -188,6 +190,13 @@
     stepFx();
     if (G.bannerOff && G.uiTick >= G.bannerOff) { $('banner').classList.remove('show'); G.bannerOff = 0; }
     if (G.uiTick % 20 === 0) refreshUi();
+  }
+
+  /** 짝꿍이 켠 스위치는 내 기기에서 사건이 생기지 않는다. 값이 바뀐 것을 보고 딸깍 소리를 낸다. */
+  function hearSwitches(ev) {
+    const key = G.st.sw.map((v) => (v ? 1 : 0)).join('');
+    if (G.swOf === G.st && key !== G.swKey && !ev.some((e) => e.startsWith('sw:'))) Sound.play('sw', 0.7);
+    G.swOf = G.st; G.swKey = key;
   }
 
   /** 이 기기에서 움직이는 캐릭터가 밟은 '보이지 않는 땅'을 기억해 둔다. */
@@ -206,6 +215,7 @@
   }
 
   function onEvent(e) {
+    Sound.play(e);
     const [what, who] = e.split(':');
     const lv = LEVELS[G.st.lv], c = G.st.chars[who];
     if (what === 'land' && c) for (let i = 0; i < 5; i++) puff(c.x + c.w / 2, c.y + c.h, (i - 2) * 22, -20 - Math.random() * 30, 'rgba(244,236,217,.55)', 2.5, 22);
@@ -656,6 +666,7 @@
   function swap() {
     if (!G.role || partnerIsRemote()) return;
     G.active = other(G.active);
+    Sound.play('swap');
     refreshUi();
   }
   function bindKeys() {
@@ -676,6 +687,17 @@
     $('mSpawn').addEventListener('click', () => { if (G.role) Core.toSpawn(G.st, focusRole()); snapCam(); close(); });
     $('mRole').addEventListener('click', () => { dropRole(''); refreshUi(); close(); });
     $('mReset').addEventListener('click', () => { setProg(0); close(); });
+    const showSound = () => {
+      const s = Sound.get();
+      for (const [id, on, name] of [['mMusic', s.music, '배경음악'], ['mSfx', s.sfx, '효과음']]) {
+        $(id).textContent = `${name} ${on ? '켜짐' : '꺼짐'}`; $(id).setAttribute('aria-pressed', String(on));
+      }
+    };
+    $('mMusic').addEventListener('click', () => { Sound.set({ music: !Sound.get().music }); showSound(); });
+    $('mSfx').addEventListener('click', () => { Sound.set({ sfx: !Sound.get().sfx }); Sound.play('swap'); showSound(); });
+    showSound();
+    // 브라우저는 사용자가 화면을 누른 뒤에만 소리를 허용한다. 어떤 누름이든 그때 소리를 깨운다
+    for (const t of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(t, () => Sound.unlock(), { passive: true });
     $('again').addEventListener('click', () => setProg(0));
     $('pickH').addEventListener('click', () => pickRole('h'));
     $('pickL').addEventListener('click', () => pickRole('l'));

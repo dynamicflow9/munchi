@@ -7,17 +7,20 @@
     "src/ui/ui.js",
     "tests/core.test.js (44개)",
     "tests/relay.test.js",
+    "src/io/sound.js (효과음 13종, 배경음악 24마디)",
+    "tests/sound.test.js (16개)",
+    "tests/sound-check.js (브라우저에서 소리 크기 측정)",
     "docs/"
   ],
-  "current": "https://dynamicflow9.github.io/munchi/ 로 공개됨 — 실제 폰 두 대 연결 확인이 남음",
+  "current": "배경음악·효과음 추가 — 공개 주소와 Claude 쪽 반영",
   "known_issues": [
     "실제 공개 중계 서버(EMQX, HiveMQ, Eclipse)와의 연결은 확인하지 못함 — 작업 환경의 브라우저와 셸에서 이 서버들로 나가는 웹소켓이 막혀 있음. 로컬 중계 서버로만 확인",
     "실제 폰 두 대에서의 지연과 조작감은 확인하지 못함",
-    "공개 중계 서버는 서비스 보장이 없음"
+    "공개 중계 서버는 서비스 보장이 없음",
+    "소리는 계산과 측정으로만 확인함(크기, 끊김, 음높이). 사람 귀로 듣기에 좋은지와 실제 폰에서의 소리는 확인하지 못함"
   ],
   "next": [
-    "실제 폰 두 대로 연결 확인",
-    "효과음",
+    "실제 폰 두 대로 연결과 소리 확인",
     "스테이지 추가"
   ],
   "tokens_used": null

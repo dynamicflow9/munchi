@@ -97,11 +97,15 @@ async function goTo(page, role, targetX) {
   a = await read(A); b = await read(B);
   console.log('   1스테이지 뒤 스테이지(0부터) A/B:', a.lv, b.lv);
   if (a.lv !== 1 || b.lv !== 1) errors.push('중계 연결에서 1스테이지 클리어가 맞춰지지 않음');
+  for (const p of [A, B]) await p.evaluate(() => { window.__plays = []; const orig = Sound.play; Sound.play = (e, v) => { window.__plays.push(String(e)); return orig(e, v); }; });
   await put(A, { h: [6, 12] }); await sleep(300);                      // 2스테이지: 뭉치가 1번 스위치를 침
   await A.keyboard.down(' '); await sleep(250); await A.keyboard.up(' '); await sleep(1000);
   const sw = await Promise.all([A, B].map((p) => p.evaluate(() => ({ sw: window.__game.st.sw[0], bridge: window.__game.st.links[0] }))));
   console.log('   2스테이지 스위치 1과 첫 다리: 뭉치 기기', JSON.stringify(sw[0]), '/ 나래 기기', JSON.stringify(sw[1]));
   if (!(sw[0].sw && sw[1].sw && sw[0].bridge && sw[1].bridge)) errors.push('스위치·다리가 상대 기기에 반영되지 않음');
+  const heard = await Promise.all([A, B].map((p) => p.evaluate(() => window.__plays.filter((e) => e.startsWith('sw')))));
+  console.log('   스위치 소리: 친 기기', JSON.stringify(heard[0]), '/ 짝꿍 기기', JSON.stringify(heard[1]));
+  if (heard[0].join() !== 'sw:0' || heard[1].join() !== 'sw') errors.push('스위치 소리가 두 기기에서 한 번씩 나지 않음');
   await B.screenshot({ path: `${out}/2-duo-stage2.png` });
   await c2.close(); await sleep(4800);
   a = await read(A);

@@ -42,6 +42,8 @@ button:focus-visible{outline:3px solid var(--glow);outline-offset:3px}
 #menu{position:absolute;top:50px;right:12px;background:var(--paper);color:var(--ink);border-radius:14px;padding:6px;display:grid;gap:2px;box-shadow:0 8px 0 rgba(0,0,0,.25);z-index:5}
 #menu button{padding:11px 14px;text-align:left;border-radius:10px;font-size:15px}
 #menu button:active{background:rgba(15,27,37,.12)}
+#menu hr{border:0;border-top:1px solid rgba(15,27,37,.16);margin:4px 8px}
+#menu button[aria-pressed="false"]{color:rgba(15,27,37,.55)}
 #banner{position:absolute;left:0;right:0;top:24%;text-align:center;pointer-events:none;opacity:0;transform:translateY(8px);transition:opacity .35s,transform .35s}
 #banner.show{opacity:1;transform:none}
 #banner small{display:block;font-size:14px;letter-spacing:.18em;color:var(--glow)}
@@ -60,6 +62,9 @@ button:focus-visible{outline:3px solid var(--glow);outline-offset:3px}
     <button id="mSpawn">시작 자리로 돌아가기</button>
     <button id="mRole">캐릭터 다시 고르기</button>
     <button id="mReset">1스테이지부터 다시</button>
+    <hr>
+    <button id="mMusic" aria-pressed="true">배경음악 켜짐</button>
+    <button id="mSfx" aria-pressed="true">효과음 켜짐</button>
   </div>
   <div id="banner" aria-live="polite"><small id="banSmall"></small><strong id="banBig"></strong></div>
 </div>
@@ -156,6 +161,8 @@ button:focus-visible{outline:3px solid var(--glow);outline-offset:3px}
 <script id="config">/*__CONFIG__*/</script>
 
 <script id="relay">/*__RELAY__*/</script>
+
+<script id="sound">/*__SOUND__*/</script>
 
 <script>/*__UI__*/</script>
 </body>

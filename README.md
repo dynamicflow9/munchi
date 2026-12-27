@@ -12,6 +12,8 @@
 
 혼자 열어도 "바꾸기" 버튼으로 두 캐릭터를 번갈아 조작해 볼 수 있습니다.
 
+배경음악과 효과음은 화면을 처음 누를 때 켜집니다. 메뉴(⋯)에서 따로 끌 수 있습니다.
+
 ## 스테이지
 
 | 번호 | 이름 | 푸는 방식 |
@@ -29,6 +31,7 @@ index.html              합쳐진 게임 한 파일(이 파일만 올리면 됨)
 build.py                src/ 조각을 index.html로 합침
 src/core/core.js        게임 규칙(화면·연결과 무관한 순수 로직)
 src/io/relay.js         계정 없는 연결 통로(공개 MQTT 중계 서버)
+src/io/sound.js         효과음과 배경음악(음원 파일 없이 합성)
 src/config/config.js    중계 서버 주소 등 설정
 src/ui/ui.js            화면·터치 조작·연결 붙이기
 src/ui/index.src.html   화면 뼈대와 스타일

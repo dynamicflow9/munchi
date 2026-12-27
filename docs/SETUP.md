@@ -28,6 +28,7 @@ Node.js 22 이상이 필요합니다.
 ```bash
 node --test tests/core.test.js                          # 규칙 + 스테이지 자동 플레이
 CORE_FROM_HTML=index.html node --test tests/core.test.js   # 합쳐진 파일 안의 코드로 같은 테스트
+node --test tests/sound.test.js                         # 소리: 악보, 효과음 표, 켜고 끄기
 ```
 
 연결 통로 테스트는 로컬 중계 서버가 필요합니다.
@@ -38,4 +39,4 @@ npm run broker            # 터미널 1: 로컬 MQTT 중계 서버(웹소켓 188
 npm run test:relay        # 터미널 2
 ```
 
-`tests/browser-check.js` 는 Playwright와 Chrome이 있을 때만 돌릴 수 있는 선택 사항입니다.
+`tests/browser-check.js`(두 기기 연결)와 `tests/sound-check.js`(소리 크기 측정)는 Playwright와 Chrome이 있을 때만 돌릴 수 있는 선택 사항입니다.
